@@ -366,6 +366,7 @@ function App() {
         }} />}
         menuContent={<>
           <LanguageSelect />
+          <a href="/vehicle-history" className="mb-2 flex min-h-11 items-center rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-800 shadow-sm">{t("Povijest vozila")}</a>
           <button type="button" aria-pressed={darkMode} onClick={() => setDarkMode(enabled => !enabled)} className="mb-2 min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-left text-sm font-semibold text-slate-800 shadow-sm">{darkMode ? t("☀️ Svijetli način rada") : t("🌙 Tamni način rada")}</button>
           <details className="mb-2 rounded-xl border border-slate-200 bg-white p-2">
             <summary className="cursor-pointer rounded-lg px-2 py-2 text-sm font-semibold">{t("Postavke karte")}</summary>

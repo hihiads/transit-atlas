@@ -1,4 +1,4 @@
-import { Stop, City, VehicleResponse, VehicleProfile, StopsResponse, RoutesResponse, StopDeparturesResponse, SystemStatus, TransitShape } from './types';
+import { Stop, City, VehicleResponse, VehicleProfile, VehicleHistoryDay, StopsResponse, RoutesResponse, StopDeparturesResponse, SystemStatus, TransitShape } from './types';
 import { API_ROOT } from './services/platform';
 import { t } from './services/i18n';
 
@@ -62,8 +62,17 @@ export const api = {
     return res.json();
   },
 
+  async getVehicleHistory(date: string, signal: AbortSignal): Promise<VehicleHistoryDay> {
+    const query = date ? `?date=${encodeURIComponent(date)}` : '';
+    const res = await fetch(`${API_ROOT}/vehicle-history${query}`, { signal });
+    if (!res.ok) throw new Error(t("Povijest vozila trenutačno nije dostupna."));
+    return res.json();
+  },
+
   async getVehicleRegistration(vehicleId: string, signal?: AbortSignal): Promise<{
     registrationNumber: string | null;
+    depot: string | null;
+    model: string | null;
   }> {
     const res = await fetch(`${API_ROOT}/vehicle/${encodeURIComponent(vehicleId)}/registration`, { signal });
     if (!res.ok) throw new Error(t("Registracija nije dostupna."));

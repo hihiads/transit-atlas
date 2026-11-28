@@ -45,19 +45,20 @@ export default function VehicleCard({ vehicle, onClose, onViewProfile, onRequire
   };
 
   return (
-    <div className="fixed bottom-0 left-0 right-0 md:left-auto md:right-4 md:bottom-4 md:w-96 bg-white text-slate-900 rounded-t-2xl md:rounded-2xl shadow-2xl z-[1000] max-h-[60dvh] md:max-h-[80vh] overflow-y-auto">
-      <div className="p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-        <div className="flex justify-between items-start mb-3">
+    <div className="fixed bottom-0 left-0 right-0 z-[1000] max-h-[44dvh] overflow-y-auto rounded-t-2xl bg-white text-slate-900 shadow-2xl md:bottom-4 md:left-auto md:right-4 md:max-h-[80dvh] md:w-96 md:rounded-2xl">
+      <div className="px-3 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] md:px-4 md:pt-4 md:pb-4">
+        <div className="mb-2 flex items-start justify-between gap-2 md:mb-3">
           <div>
             <div className="text-xs text-gray-500 uppercase tracking-wide">
               {vehicle.type === 'bus' ? t("Autobus") : vehicle.type === 'tram' ? t("Tramvaj") : t("Vozilo")}
             </div>
-            <div className="text-2xl font-bold text-primary">{t("Linija") + " "}{vehicle.line}</div>
+            <div className="text-lg font-bold leading-tight text-primary md:text-2xl">{t("Linija") + " "}{vehicle.line}</div>
+            <p className="mt-0.5 text-sm font-medium leading-snug text-slate-700">{vehicle.direction}</p>
           </div>
           <button
             onClick={onClose}
             aria-label={t("Zatvori")}
-            className="text-gray-600 hover:text-gray-600 transition-colors"
+            className="grid size-10 shrink-0 place-items-center rounded-lg text-gray-600 hover:bg-slate-100"
           >
             <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -65,21 +66,9 @@ export default function VehicleCard({ vehicle, onClose, onViewProfile, onRequire
           </button>
         </div>
 
-        <div className="space-y-3">
-          <div>
-            <div className="text-sm text-gray-500">{t("Smjer")}</div>
-            <div className="text-lg font-medium">{vehicle.direction}</div>
-          </div>
-
+        <div className="space-y-2 md:space-y-3">
           <VehicleIdentifiers vehicle={vehicle} />
           {vehicle.rare && vehicle.zetId && <RareVehicleFollows vehicleId={vehicle.zetId} onRequireLogin={onRequireLogin} />}
-
-          {vehicle.model && !vehicle.rare && !vehicle.modelSource && (
-            <div>
-              <div className="text-sm text-gray-500">Model</div>
-              <div className="text-lg font-medium">{vehicle.model}</div>
-            </div>
-          )}
 
           {vehicle.lowFloor && (
             <div className="flex items-center text-sm text-green-600">
@@ -92,8 +81,9 @@ export default function VehicleCard({ vehicle, onClose, onViewProfile, onRequire
             {getSourceLabel(vehicle.source)} · {relativeUpdateTime(vehicle.lastUpdate)}
           </p>
 
+          <div className="flex flex-wrap items-stretch gap-2">
           {vehicle.source === 'realtime' && vehicle.tripId && vehicle.type !== 'unknown' && !reported && (user || onRequireLogin) &&
-            (showReport && user ? <form onSubmit={submitReport} className="flex flex-wrap items-end gap-2 border-t border-slate-200 pt-3">
+            (showReport && user ? <form onSubmit={submitReport} className="flex w-full flex-wrap items-end gap-2 border-t border-slate-200 pt-2">
               <label className="min-w-0 flex-1 text-xs font-medium text-slate-700">
                 {t("Razlog prijave")}
                 <select value={reason} onChange={event => setReason(event.target.value === 'delay' ? 'delay' : 'breakdown')}
@@ -105,14 +95,15 @@ export default function VehicleCard({ vehicle, onClose, onViewProfile, onRequire
               <button type="submit" disabled={submitting} className="min-h-11 rounded-lg bg-[#102638] px-3 text-sm font-semibold text-white disabled:opacity-60">{submitting ? t("Šaljem…") : t("Pošalji prijavu")}</button>
               <button type="button" disabled={submitting} aria-label={t("Odustani")} onClick={() => { setShowReport(false); setMessage(''); }} className="min-h-11 px-2 text-sm underline">{t("Odustani")}</button>
             </form> : <button type="button" onClick={() => user ? setShowReport(true) : onRequireLogin?.()}
-              className="min-h-11 w-full rounded-lg border border-slate-300 px-3 text-sm font-semibold">
+              className="min-h-10 flex-1 rounded-lg border border-slate-300 px-2 text-xs font-semibold md:text-sm">
               {user ? t("Prijavi problem") : t("Prijavi se za dojavu")}
             </button>)}
-          {message && <p role="status" className="text-sm text-slate-700">{message}</p>}
           <button
             onClick={onViewProfile}
-            className="w-full bg-primary text-white py-3 rounded-lg font-medium hover:bg-blue-700 transition-colors"
+            className="min-h-10 flex-1 rounded-lg bg-primary px-2 text-xs font-semibold text-white transition-colors hover:bg-blue-700 md:text-sm"
           >{t("Otvori puni profil")}</button>
+          </div>
+          {message && <p role="status" className="text-sm text-slate-700">{message}</p>}
         </div>
       </div>
     </div>

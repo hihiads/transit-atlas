@@ -1,3 +1,16 @@
+export interface VehicleHistoryDay {
+  date: string;
+  today: string;
+  earliest: string;
+  available: boolean;
+  vehicles: {
+    zetId: string;
+    type: 'bus' | 'tram';
+    firstSeenAt: number;
+    lines: { line: string; firstSeenAt: number }[];
+  }[];
+}
+
 export interface Vehicle {
   id: string;
   type: 'bus' | 'tram' | 'unknown';

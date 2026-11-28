@@ -1,44 +1,68 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { api } from '../api';
 import { t } from '../services/i18n';
+import { zetTramModel } from '../services/zetTramModel';
 import type { Vehicle } from '../types';
 
-export default function VehicleIdentifiers({ vehicle }: { vehicle: Vehicle }) {
+const VehiclePhotoGallery = lazy(() => import('./VehiclePhotoGallery'));
+
+function VehiclePhotos({ model }: { model: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <details className="mt-3 rounded-xl border border-slate-200" onToggle={event => setOpen(event.currentTarget.open)}>
+      <summary className="cursor-pointer px-3 py-2.5 text-sm font-semibold">{t("Fotografije modela")}</summary>
+      {open && <Suspense fallback={<p role="status" className="px-3 pb-2 text-xs text-slate-600">{t("Učitavam fotografije…")}</p>}>
+        <VehiclePhotoGallery model={model} />
+      </Suspense>}
+    </details>
+  );
+}
+
+export default function VehicleIdentifiers({ vehicle, showPhotos = false }: { vehicle: Vehicle; showPhotos?: boolean }) {
   const { id: liveId, registrationNumber, source, type } = vehicle;
-  const [lookup, setLookup] = useState<{ id: string; plate: string | null }>();
-  const canLookUp = type === 'bus' && source === 'realtime' && !registrationNumber;
+  const [lookup, setLookup] = useState<{ id: string; plate: string | null; depot: string | null; model: string | null }>();
+  const canLookUp = type === 'bus' && source === 'realtime';
 
   useEffect(() => {
     if (!canLookUp) return;
     const controller = new AbortController();
-    const update = (plate: string | null) => {
-      if (!controller.signal.aborted) setLookup({ id: liveId, plate });
+    const update = (plate: string | null, depot: string | null, model: string | null) => {
+      if (!controller.signal.aborted) setLookup({ id: liveId, plate, depot, model });
     };
     api.getVehicleRegistration(liveId, controller.signal)
-      .then(result => update(result.registrationNumber))
-      .catch(() => update(null));
+      .then(result => update(result.registrationNumber, result.depot, result.model))
+      .catch(() => update(null, null, null));
     return () => controller.abort();
   }, [canLookUp, liveId]);
 
   const result = canLookUp && lookup?.id === liveId ? lookup : undefined;
   const plate = registrationNumber || result?.plate;
   const id = vehicle.zetId || vehicle.garageNumber;
+  const catalogModel = type === 'tram' ? zetTramModel(id) : result?.model;
+  const model = vehicle.model || catalogModel;
   return (
-    <dl className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-slate-900">
-      <div>
-        <dt className="text-xs text-slate-600">{t("ZET ID")}</dt>
-        <dd className="font-semibold">{id || '—'}</dd>
-      </div>
-      {(vehicle.rare || vehicle.modelSource) && <div>
-        <dt className="text-xs font-semibold text-amber-700">{vehicle.rare ? t("Rijetko vozilo") : t("Model")}</dt>
-        <dd>{vehicle.modelSource ? <a href={vehicle.modelSource} target="_blank" rel="noreferrer" className="underline">{vehicle.model}</a> : vehicle.model}</dd>
-      </div>}
-      {vehicle.type === 'bus' && <div>
-        <dt className="text-xs text-slate-600">{t("Registracija vozila")}</dt>
-        <dd className="font-semibold" aria-live="polite">
-          {plate || (canLookUp && !result ? t("Tražim registraciju…") : t("Nije dostupna"))}
-        </dd>
-      </div>}
-    </dl>
+    <>
+      <dl className="flex flex-wrap gap-x-3 gap-y-1.5 text-sm text-slate-900 md:gap-x-5 md:gap-y-2">
+        <div>
+          <dt className="text-xs text-slate-600">{t("ZET ID")}</dt>
+          <dd className="font-semibold">{id || '—'}</dd>
+        </div>
+        {vehicle.type === 'bus' && <div>
+          <dt className="text-xs text-slate-600">{t("Registracija vozila")}</dt>
+          <dd className="font-semibold" aria-live="polite">
+            {plate || (canLookUp && !result ? t("Tražim registraciju…") : t("Nije dostupna"))}
+          </dd>
+        </div>}
+        {result?.depot && <div>
+          <dt className="text-xs text-slate-600">{t("Garaža")}</dt>
+          <dd className="font-semibold">{result.depot}</dd>
+        </div>}
+        {model && <div className="min-w-0">
+          <dt className={vehicle.rare ? "text-xs font-semibold text-amber-700" : "text-xs text-slate-600"}>{vehicle.rare ? t("Rijetko vozilo") : t("Model")}</dt>
+          <dd className="break-words">{vehicle.modelSource ? <a href={vehicle.modelSource} target="_blank" rel="noreferrer" className="underline">{model}</a> : model}</dd>
+        </div>}
+      </dl>
+      {showPhotos && model && <VehiclePhotos key={model} model={model} />}
+    </>
   );
 }

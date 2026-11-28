@@ -1,17 +1,21 @@
 import { fetchFeed } from './gtfsArchive.js';
 
 const source = new URL('https://autobusi.org/forum/index.php?topic=3819.0');
-const depotPosts = ['29388', '29389', '226485'];
+const depotPosts = [
+  ['29388', 'Podsused'],
+  ['29389', 'Dubrava'],
+  ['226485', 'Velika Gorica']
+];
 const postsPattern = /<div\b[^>]*\bclass="inner"[^>]*\bdata-msgid="(\d+)"[^>]*>/gi;
 const rowPattern = /^(\d{1,8})\s*[-–—]{2,3}\s*([A-ZČĆĐŠŽ]{2}-\d{3,4}-[A-ZČĆĐŠŽ]{1,2})(?=\s|$)/u;
 
-export function parseBusRegistrations(html) {
+export function parseBusFleet(html) {
   const posts = [...html.matchAll(postsPattern)];
-  const registrations = new Map();
+  const fleet = new Map();
   const plateOwners = new Map();
   const ambiguous = new Set();
 
-  for (const id of depotPosts) {
+  for (const [id, depot] of depotPosts) {
     const index = posts.findIndex(post => post[1] === id);
     if (index === -1) return null;
     const post = posts[index];
@@ -19,6 +23,8 @@ export function parseBusRegistrations(html) {
       .replace(/<br\s*\/?>|<\/p>/gi, '\n')
       .replace(/<[^>]*>/g, '')
       .replace(/&nbsp;|&#160;|&#xA0;/gi, ' ')
+      .replace(/&(?:apos|rsquo|#39|#8217|#x27|#x2019);/gi, "'")
+      .replace(/&amp;/gi, '&')
       .split(/\r?\n/).map(line => line.trim());
 
     const heading = lines.findIndex(line => /^garažni broj\s*[-–—]+\s*(tablica|registracija)\b/i.test(line));
@@ -29,30 +35,37 @@ export function parseBusRegistrations(html) {
       // A leading asterisk identifies an unregistered vehicle in the forum.
       const row = rowPattern.exec(line);
       if (!row) continue;
-      const [, garage, plate] = row;
+      const [, garage, registrationNumber] = row;
+      const model = line.slice(row[0].length).split(/\s+[-–—]{2,3}\s+/u).slice(1)
+        .find(part => part && !/^ex\b/i.test(part))?.trim().slice(0, 120) || null;
       found = true;
-      if (registrations.has(garage) && registrations.get(garage) !== plate) ambiguous.add(garage);
-      if (plateOwners.has(plate) && plateOwners.get(plate) !== garage) {
+      const previous = fleet.get(garage);
+      if (previous && previous.registrationNumber !== registrationNumber) ambiguous.add(garage);
+      if (plateOwners.has(registrationNumber) && plateOwners.get(registrationNumber) !== garage) {
         ambiguous.add(garage);
-        ambiguous.add(plateOwners.get(plate));
+        ambiguous.add(plateOwners.get(registrationNumber));
       }
-      registrations.set(garage, plate);
-      plateOwners.set(plate, garage);
+      fleet.set(garage, {
+        registrationNumber,
+        depot: previous && previous.depot !== depot ? null : depot,
+        model: previous && previous.model !== model ? null : model
+      });
+      plateOwners.set(registrationNumber, garage);
     }
     if (!found) return null;
   }
 
-  for (const garage of ambiguous) registrations.delete(garage);
-  return registrations;
+  for (const garage of ambiguous) fleet.delete(garage);
+  return fleet;
 }
 
 const hour = 3600_000;
-let registrations = new Map();
+let fleet = new Map();
 let freshAt = 0;
 let retryAt = 0;
 let pending;
 
-export async function getBusRegistration(garage) {
+export async function getBusFleetEntry(garage) {
   if (Date.now() >= retryAt && !pending) {
     pending = (async () => {
       try {
@@ -61,9 +74,9 @@ export async function getBusRegistration(garage) {
           headers: { 'User-Agent': 'Transitly/1.0 (+https://transitly.eu)', Accept: 'text/html' }
         });
         if (!response.ok || !response.headers.get('content-type')?.includes('text/html')) throw new Error('Invalid forum response');
-        const next = parseBusRegistrations(await response.text());
+        const next = parseBusFleet(await response.text());
         if (!next?.size) throw new Error('Invalid forum fleet list');
-        registrations = next;
+        fleet = next;
         freshAt = Date.now();
         retryAt = freshAt + 6 * hour;
       } catch {
@@ -75,5 +88,5 @@ export async function getBusRegistration(garage) {
   }
   if (Date.now() - freshAt >= 48 * hour) await pending;
   if (Date.now() - freshAt >= 48 * hour) return null;
-  return registrations.get(garage) ?? null;
+  return fleet.get(garage) ?? null;
 }

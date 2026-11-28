@@ -15,11 +15,12 @@ import { parse as parseStream } from 'csv-parse';
 import authRoutes from './routes/auth.js';
 import adminRoutes from './routes/admin.js';
 import { zetVehicleId } from './services/zetFleet.js';
-import { getBusRegistration } from './services/busRegistrations.js';
+import { getBusFleetEntry } from './services/busRegistrations.js';
 import { readVehicleNotices, recordVehicleReport, validateVehicleReport } from './services/vehicleReports.js';
 import User from './models/User.js';
 import { auditDashboard, cleanText, dashboardCollection, feedbackCollection, listBulletins, markRareVehicles, readDashboardSettings } from './services/dashboard.js';
 import { alertRareVehicleFollowers } from './services/rareVehicleAlerts.js';
+import { historyDates, readVehicleHistory, recordVehicleHistory } from './services/vehicleHistory.js';
 import { readAnnouncement } from './services/siteAnnouncement.js';
 import secondLookRoutes from './routes/secondlook.js';
 import { apiLimiter, asyncRoute, heavyLimiter, vehiclesLimiter } from './middleware/security.js';
@@ -440,7 +441,7 @@ async function loadBeogradData() {
 async function loadZagrebData() {
   await loadGtfsData();
 }
-loadZagrebData();
+void loadZagrebData().then(monitorVehicles);
 
 // Osvježi GTFS podatke svakih 24h
 setInterval(loadGtfsData, 24 * 60 * 60 * 1000);
@@ -468,29 +469,32 @@ async function fetchRealtimeVehicles() {
   }
 }
 
-let watchingRareVehicles = false;
-setInterval(async () => {
-  if (!process.env.MONGODB_URI || watchingRareVehicles) return;
-  watchingRareVehicles = true;
+let monitoringVehicles = false;
+async function monitorVehicles() {
+  if (!process.env.MONGODB_URI || monitoringVehicles) return;
+  monitoringVehicles = true;
   try {
+    if ((await readDashboardSettings()).hideLiveVehicles) return;
+    const realtime = Date.now() - realtimeCacheTime < 55_000 ? realtimeCache : await fetchRealtimeVehicles();
+    if (!realtime) return;
+    await recordVehicleHistory(realtime.vehicles).catch(error => console.error('[Vehicle history]', error.name));
+    if (!getRuntimeSettings().loginEnabled) return;
     const catalog = await dashboardCollection('dashboard_rare_vehicles');
     const currentEntries = await catalog.find({ rare: true }, { projection: { type: 1, model: 1 }, maxTimeMS: 2000 }).toArray();
     if (!currentEntries.length) return;
-    const realtime = Date.now() - realtimeCacheTime < 55_000 ? realtimeCache : await fetchRealtimeVehicles();
-    if (realtime && getRuntimeSettings().loginEnabled && !(await readDashboardSettings()).hideLiveVehicles) {
-      const byId = new Map(currentEntries.map(entry => [entry._id, entry]));
-      const sightings = realtime.vehicles.flatMap(vehicle => {
-        const entry = byId.get(vehicle.zetId);
-        return entry?.type === vehicle.type ? [{ ...vehicle, rare: true, model: entry.model }] : [];
-      });
-      await alertRareVehicleFollowers(sightings);
-    }
+    const byId = new Map(currentEntries.map(entry => [entry._id, entry]));
+    const sightings = realtime.vehicles.flatMap(vehicle => {
+      const entry = byId.get(vehicle.zetId);
+      return entry?.type === vehicle.type ? [{ ...vehicle, rare: true, model: entry.model }] : [];
+    });
+    if (!(await readDashboardSettings()).hideLiveVehicles) await alertRareVehicleFollowers(sightings);
   } catch (error) {
-    console.error('[Rare vehicles monitor]', error.name);
+    console.error('[Vehicle monitor]', error.name);
   } finally {
-    watchingRareVehicles = false;
+    monitoringVehicles = false;
   }
-}, 60_000).unref();
+}
+setInterval(monitorVehicles, 60_000).unref();
 
 async function fetchRealtimeVehiclesFromZet() {
   const rtUrl = 'https://www.zet.hr/gtfs-rt-protobuf';
@@ -603,6 +607,19 @@ async function fetchRealtimeVehiclesFromZet() {
 }
 
 app.get(['/api/health', '/api/system/status'], (req, res) => res.set('Cache-Control', 'no-store').json({ status: 'ok' }));
+
+app.get('/api/vehicle-history', asyncRoute(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const { today, earliest } = historyDates();
+  const date = req.query.date ?? today;
+  if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+      date < earliest || date > today || !Number.isFinite(Date.parse(date)) ||
+      new Date(date).toISOString().slice(0, 10) !== date) return res.sendStatus(400);
+  if (!process.env.MONGODB_URI || (await readDashboardSettings()).hideLiveVehicles) {
+    return res.json({ date, today, earliest, available: false, vehicles: [] });
+  }
+  res.json({ date, today, earliest, available: true, vehicles: await readVehicleHistory(date) });
+}));
 
 app.get('/api/vehicles/:cityId', (req, res, next) => {
   res.set('Cache-Control', 'no-store');
@@ -879,14 +896,19 @@ app.get('/api/vehicle/:vehicleId/registration', asyncRoute(async (req, res) => {
   res.set('Cache-Control', 'no-store');
   const { vehicleId } = req.params;
   if (!/^[\w.-]{1,100}$/.test(vehicleId)) return res.sendStatus(400);
-  const empty = { registrationNumber: null, source: null };
+  const empty = { registrationNumber: null, source: null, depot: null, model: null };
   if ((await readDashboardSettings()).hideLiveVehicles) return res.json(empty);
   const realtime = await fetchRealtimeVehicles();
   const vehicle = realtime?.vehicles.find(item => item.id === vehicleId);
   if (!vehicle || vehicle.type !== 'bus') return res.json(empty);
-  if (vehicle.registrationNumber) return res.json({ registrationNumber: vehicle.registrationNumber, source: 'zet' });
-  const registrationNumber = vehicle.zetId ? await getBusRegistration(vehicle.zetId) : null;
-  res.json(registrationNumber ? { registrationNumber, source: 'autobusi.org' } : empty);
+  const fleetEntry = vehicle.zetId ? await getBusFleetEntry(vehicle.zetId) : null;
+  const registrationNumber = vehicle.registrationNumber || fleetEntry?.registrationNumber || null;
+  res.json({
+    registrationNumber,
+    source: vehicle.registrationNumber ? 'zet' : registrationNumber ? 'autobusi.org' : null,
+    depot: fleetEntry?.depot ?? null,
+    model: fleetEntry?.model ?? null
+  });
 }));
 
 app.get('/api/vehicle/:vehicleId', asyncRoute(async (req, res) => {
@@ -1250,7 +1272,7 @@ app.get('/', (req, res) => {
   }
   res.sendFile(indexPath);
 });
-app.get(['/verify-email', '/reset-password', '/confirm-parent', '/privacy', '/terms', '/cookies', '/delete-account', '/status', '/feedback'], (req, res) => {
+app.get(['/verify-email', '/reset-password', '/confirm-parent', '/privacy', '/terms', '/cookies', '/delete-account', '/status', '/feedback', '/vehicle-history'], (req, res) => {
   const indexPath = join(frontendDist, 'index.html');
   if (!existsSync(indexPath)) return res.status(503).send('Frontend nije izgrađen. Pokrenite npm run build.');
   if (['/verify-email', '/reset-password', '/confirm-parent'].includes(req.path.replace(/\/$/, '').toLowerCase())) {

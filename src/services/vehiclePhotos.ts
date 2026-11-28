@@ -1,0 +1,35 @@
+import vehiclePhotos from '../data/vehiclePhotos.json';
+
+const models: [keyof typeof vehiclePhotos, RegExp][] = [
+  ['tmk-2400', /\b(?:tmk|nt) 2400\b/],
+  ['tmk-2300', /\b(?:tmk|nt) (?:2300|2200 k)\b/],
+  ['tmk-2200', /\b(?:tmk|nt) 2200\b/],
+  ['tmk-2100', /\btmk 2100\b/],
+  ['tatra-kt4yu', /\bkt4\s*yu\b/],
+  ['tatra-t4yu', /\bt4\s*yu\b/],
+  ['adtranz-gt6m', /\bgt6m\b/],
+  ['crossway-electric', /\bcrossway le(?: city)? (?:elec|electric)\b/],
+  ['crossway-le', /\bcrossway le\b/],
+  ['crossway-line', /\bcrossway line\b/],
+  ['urbanway-cng', /\burbanway 12\s*m? cng\b/],
+  ['urbanway-diesel', /\burbanway 12\s*m\b(?! (?:cng|elec|electric|hybrid)\b)/],
+  ['feniks-fbi83m', /\bfbi 83\s*m\b(?! e\b)/],
+  ['man-nl313', /\bman\b.*\bnl\s*313\b/],
+  ['man-ng363', /\bman\b.*\bng\s*363\b/],
+  ['man-nl363', /\bman\b.*\bnl\s*363\b/],
+  ['man-nl323', /\bman\b.*\bnl\s*323\b/],
+  ['man-nl360', /\bman\b.*\bnl\s*360\b/],
+  ['man-12c-hybrid', /\blions city 12\s*c efficienthybrid\b/],
+  ['man-12e', /\blions city 12\s*e\b/],
+  ['man-18e', /\blions city 18\s*e\b/],
+  ['citaro-facelift-g', /\bcitaro g facelift\b/],
+  ['citaro-c2-g', /\bcitaro c2\s*g\b/],
+  ['citaro-c2', /\bcitaro c2\b/]
+];
+
+export function photosForModel(model: string) {
+  const normalized = model.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+    .replace(/['’]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  const match = models.find(([, pattern]) => pattern.test(normalized));
+  return match ? vehiclePhotos[match[0]] : [];
+}
