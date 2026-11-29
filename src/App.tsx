@@ -22,6 +22,7 @@ import { alertsAllowed, showAlert } from './services/alerts';
 import InstallAppButton from './components/InstallAppButton';
 import InstallAppPrompt from './components/InstallAppPrompt';
 import TransitLoadingAnimation from './components/TransitLoadingAnimation';
+import { reportActivity } from './services/activity';
 
 function App() {
   const { user } = useAuth();
@@ -370,7 +371,7 @@ function App() {
           <button type="button" aria-pressed={darkMode} onClick={() => setDarkMode(enabled => !enabled)} className="mb-2 min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-left text-sm font-semibold text-slate-800 shadow-sm">{darkMode ? t("☀️ Svijetli način rada") : t("🌙 Tamni način rada")}</button>
           <details className="mb-2 rounded-xl border border-slate-200 bg-white p-2">
             <summary className="cursor-pointer rounded-lg px-2 py-2 text-sm font-semibold">{t("Postavke karte")}</summary>
-            <div className="grid grid-cols-1 gap-2 pt-2">
+            <div className="grid grid-cols-1 gap-2 pt-2" onClickCapture={event => reportActivity(event.nativeEvent)}>
             <button onClick={() => { findMyLocation(); setShowMapMenu(false); }} disabled={locating} className="min-h-11 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-left text-sm font-semibold text-slate-800 shadow-sm disabled:opacity-60">{locating ? t("Tražim lokaciju…") : t("Moja lokacija")}</button>
             <button onClick={() => { findNearestStop(); setShowMapMenu(false); }} disabled={locating} className="min-h-11 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-left text-sm font-semibold text-slate-800 shadow-sm disabled:opacity-60">{locating ? t("Tražim…") : t("Moja najbliža stanica")}</button>
             <button onClick={() => setShowStops(!showStops)} aria-pressed={showStops} className="min-h-11 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-left text-sm font-semibold text-slate-800 shadow-sm">{showStops ? t("✓ Sakrij stanice") : t("Prikaži stanice")}</button>
@@ -394,7 +395,12 @@ function App() {
         </>}
       />
 
-      <div className="flex flex-1 flex-col overflow-hidden md:flex-row">
+      <div className="flex flex-1 flex-col overflow-hidden md:flex-row"
+        onPointerDownCapture={event => reportActivity(event.nativeEvent)}
+        onWheelCapture={event => reportActivity(event.nativeEvent)}
+        onKeyDownCapture={event => {
+          if (['Enter', ' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', '+', '-', '=', 'Escape'].includes(event.key)) reportActivity(event.nativeEvent);
+        }}>
         <aside className="hidden w-80 shrink-0 overflow-y-auto border-r border-slate-200/80 bg-[#f3f7f6] p-4 lg:w-[352px] lg:p-5 md:block">
           <FilterPanel vehicles={vehicles} routes={routes} selectedType={selectedType} selectedLine={selectedLine} onTypeChange={(type) => { setSelectedType(type); setSelectedLine(''); }} onLineChange={setSelectedLine} />
         </aside>
@@ -442,7 +448,8 @@ function App() {
               </button>
             </div>
             <button
-              onClick={() => {
+              onClick={event => {
+                reportActivity(event.nativeEvent);
                 setShowSchedule(true);
               }}
               className="w-full bg-primary text-white py-2 rounded-lg hover:bg-blue-700"

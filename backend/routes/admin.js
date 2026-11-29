@@ -3,7 +3,7 @@ import { createHash, timingSafeEqual, randomBytes, randomUUID } from 'crypto';
 import express from 'express';
 import { body, validationResult } from 'express-validator';
 import { getRuntimeSettings, isAuthenticationEnabled, missingAuthenticationEnvironment, saveRuntimeSettings } from '../config/runtimeSettings.js';
-import { activateAuthentication } from '../services/authRuntime.js';
+import { activateAuthentication, listSignedInAccounts } from '../services/authRuntime.js';
 import { adminLimiter, adminTotpLimiter, asyncRoute } from '../middleware/security.js';
 import { requireTrustedOrigin } from '../config/origins.js';
 import { requireAdminAccess } from '../middleware/adminAccess.js';
@@ -11,6 +11,10 @@ import { adminTotpConfigured, consumeAdminTotp } from '../middleware/adminTotp.j
 import dashboardRoutes from './dashboard.js';
 import { auditDashboard } from '../services/dashboard.js';
 import { readAnnouncement, publishAnnouncement, unpublishAnnouncement } from '../services/siteAnnouncement.js';
+
+import { connectDatabase } from '../config/database.js';
+import { usageSummary } from '../services/activity.js';
+import { announcementStatus, queueAnnouncement } from '../services/announcements.js';
 
 const router = express.Router();
 const cookieName = 'transit-admin';
@@ -147,6 +151,42 @@ router.get('/settings', (req, res) => res.json({
   authenticationActive: isAuthenticationEnabled(),
   missingEnvironment: []
 }));
+
+async function requireDatabase(req, res, next) {
+  try {
+    await connectDatabase();
+    next();
+  } catch {
+    res.status(503).json({ error: 'MongoDB nije dostupan. Provjerite MONGODB_URI i vezu s bazom.' });
+  }
+}
+
+router.get('/overview', requireDatabase, asyncRoute(async (req, res) => {
+  const [signedIn, usage, email] = await Promise.all([listSignedInAccounts(), usageSummary(), announcementStatus()]);
+  res.json({ signedIn, ...usage, email });
+}));
+
+router.get('/announcements', requireDatabase, asyncRoute(async (req, res) => {
+  res.json(await announcementStatus());
+}));
+
+router.post('/announcements', requireDatabase,
+  body('id').isUUID(4),
+  body('subject').isString().bail().trim().isLength({ min: 1, max: 150 }).bail().not().matches(/[\r\n]/),
+  body('text').isString().bail().trim().isLength({ min: 1, max: 2000 }),
+  body('recipients').custom(value => Number.isSafeInteger(value) && value > 0),
+  asyncRoute(async (req, res) => {
+    if (!validationResult(req).isEmpty()) return res.status(400).json({ error: 'Provjerite naslov, tekst i broj primatelja.' });
+    try {
+      const campaign = await queueAnnouncement(req.body);
+      console.info(JSON.stringify({ event: 'admin.announcement_requested', id: campaign._id, recipients: campaign.recipients }));
+      res.status(202).json({ campaign });
+    } catch (error) {
+      if (!error.status) throw error;
+      res.status(error.status).json({ error: error.message });
+    }
+  })
+);
 
 router.patch('/settings',
   body('loginEnabled').isBoolean({ strict: true }),

@@ -40,6 +40,7 @@ const userSchema = new mongoose.Schema({
     type: Number,
     default: 0
   },
+  activeDays: { type: [String], default: undefined, index: true, sparse: true },
   emailVerificationToken: {
     type: String,
     default: null

@@ -16,6 +16,7 @@ import { getRuntimeSettings, isAuthenticationEnabled } from '../config/runtimeSe
 import { isNativeAppOrigin, requireTrustedOrigin } from '../config/origins.js';
 import { asyncRoute, emailActionLimiter, heavyLimiter, oauthCallbackLimiter, oauthChallengeLimiter } from '../middleware/security.js';
 import { deleteUserSessions } from '../services/authRuntime.js';
+import { recordActivity } from '../services/activity.js';
 
 const router = express.Router();
 const googleKeys = createRemoteJWKSet(new URL('https://www.googleapis.com/oauth2/v3/certs'));
@@ -106,6 +107,11 @@ router.use((req, res, next) => {
 router.use(requireTrustedOrigin);
 
 router.get('/status', (req, res) => res.json({ ...getRuntimeSettings(), authenticationActive: isAuthenticationEnabled() }));
+
+router.post('/activity', asyncRoute(async (req, res) => {
+  await recordActivity(req.ip, req.session);
+  res.sendStatus(204);
+}));
 
 router.get('/providers', (req, res) => {
   const settings = getRuntimeSettings();

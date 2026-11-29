@@ -14,6 +14,7 @@ import { alertsAllowed, requestAlertPermission, showAlert } from '../../src/serv
 import InstallAppButton from '../../src/components/InstallAppButton';
 import InstallAppPrompt from '../../src/components/InstallAppPrompt';
 import TransitLoadingAnimation from '../../src/components/TransitLoadingAnimation';
+import { reportActivity } from '../../src/services/activity';
 
 function Icon({ name, size = 16 }: { name: 'swap' | 'clock' | 'locate' | 'login' | 'logout' | 'pin' | 'train' | 'wifi'; size?: number }) {
   const paths: Record<string, ReactNode> = {
@@ -261,6 +262,7 @@ export default function TransitlyHzpp() {
   function submitSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!from || !to) { setMessage(t("Odaberi polaznu i odredišnu stanicu s popisa.")); return; }
+    reportActivity(event.nativeEvent);
     setJourneys([]);
     setMessage('');
     setSearch({ from, to, date: travelDate, time: travelTime, directOnly });

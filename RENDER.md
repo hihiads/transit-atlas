@@ -37,6 +37,7 @@ Build naredba je `npm ci --include=dev && npm run build`, a start naredba je `np
 
 - Registracija i prijava uključene su po zadanim postavkama i zahtijevaju MongoDB. Postavite `AUTH_LOGIN_ENABLED=false` i `AUTH_REGISTRATION_ENABLED=false` ako ih želite ugasiti prije prvog pokretanja.
 - Registracijska i reset lozinke email poruka zahtijevaju `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` i `APP_BASE_URL`. Bez SMTP-a te poruke neće biti isporučene.
+- Za masovne servisne obavijesti u Render Environment dodajte `RESEND_API_KEY` i `ANNOUNCEMENT_EMAIL_FROM` s adresom na domeni potvrđenoj u Resendu. Slanje koristi HTTPS i radi na besplatnom planu. Red slanja i dnevna statistika čuvaju se u MongoDB-u. [Postavke Resend domene](https://resend.com/docs/dashboard/domains/introduction)
 - Google i Apple prijava ostaju nedostupne dok ne postavite njihove OAuth varijable i konfigurirate pružatelje.
 - Render free servis ima prolazni disk. GTFS ZIP se može ponovno preuzeti, ali administratorske promjene zapisane u `backend/data/runtime-settings.json` vraćaju se na početne env postavke nakon restarta/deploya. Za trajne admin postavke potreban je trajni disk ili pohrana u bazu.
 - Povežite servis s GitHubom i deployajte tek nakon što su tajne unesene u Render dashboard. Nikad nemojte commitati `.env`.

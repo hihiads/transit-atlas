@@ -22,6 +22,7 @@ import { auditDashboard, cleanText, dashboardCollection, feedbackCollection, lis
 import { alertRareVehicleFollowers } from './services/rareVehicleAlerts.js';
 import { historyDates, readVehicleHistory, recordVehicleHistory } from './services/vehicleHistory.js';
 import { readAnnouncement } from './services/siteAnnouncement.js';
+import { startAnnouncementWorker } from './services/announcements.js';
 import secondLookRoutes from './routes/secondlook.js';
 import { apiLimiter, asyncRoute, heavyLimiter, vehiclesLimiter } from './middleware/security.js';
 import { redirectAdminHome, requireAdminAccess } from './middleware/adminAccess.js';
@@ -1289,6 +1290,7 @@ app.use((err, req, res, next) => {
 });
 
 app.listen(PORT, '0.0.0.0', () => {
+  startAnnouncementWorker();
   console.log('');
   console.log('═══════════════════════════════════════════════════════════');
   console.log('  Transitly Backend');

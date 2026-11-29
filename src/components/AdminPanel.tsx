@@ -1,6 +1,7 @@
 import { t } from '../services/i18n';
 import { FormEvent, useEffect, useState } from 'react';
 import AdminAnnouncement from './AdminAnnouncement';
+import AdminOverview from './AdminOverview';
 import { AdminSection, DashboardBulletins, DashboardControls, DashboardFeedback, DashboardRareVehicles, DashboardReports, DashboardSecurity } from './AdminDashboard';
 import { TransitStatusList, type TransitStatus } from './TransitHelp';
 
@@ -186,6 +187,7 @@ export default function AdminPanel() {
           </>}
           {tab === 'reports' && <><DashboardReports request={request} /><DashboardFeedback request={request} /></>}
           {tab === 'overview' && <>
+          <AdminOverview request={request} />
           <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <h2 className="font-semibold">{t("Stanje podataka")}</h2>
             {system?.services ? <TransitStatusList status={system} /> : <p className="my-3 text-sm text-slate-600">{t("Stanje usluga trenutačno nije dostupno.")}</p>}
