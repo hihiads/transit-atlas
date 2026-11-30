@@ -82,7 +82,7 @@ export default function Header({
               {user && <button type="button" onClick={() => { onMenuToggle(); openDeleteDialog(); }} className="mt-2 min-h-10 rounded-lg px-2 text-sm font-semibold text-red-800 underline underline-offset-2 hover:bg-white sm:hidden">{t("Obriši račun")}</button>}
             </div>}
           </div>
-          <button type="button" aria-label={t("Pretraži vozila")} aria-expanded={searchOpen} aria-controls="vehicle-search" onClick={onSearchToggle}
+          <button type="button" aria-label={t("Pretraži vozila i stajališta")} aria-expanded={searchOpen} aria-controls="vehicle-search" onClick={onSearchToggle}
             className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-white/15 hover:bg-white/10 aria-expanded:bg-white/15">
             <Search size={18} aria-hidden="true" />
           </button>

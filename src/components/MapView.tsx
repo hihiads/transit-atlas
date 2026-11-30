@@ -20,6 +20,7 @@ interface MapViewProps {
   routeStops?: Stop[];
   darkMode?: boolean;
   vehicleIconStyle?: VehicleIconStyle;
+  selectedStop?: Stop | null;
   userLocation?: [number, number];
   onVehicleClick: (vehicle: Vehicle) => void;
   onStopClick: (stop: Stop) => void;
@@ -152,6 +153,7 @@ export default function MapView({
   routeStops = [],
   darkMode = false,
   vehicleIconStyle = 'basic',
+  selectedStop = null,
   userLocation,
   onVehicleClick,
   onStopClick,
@@ -212,6 +214,17 @@ export default function MapView({
           }}
         />
       ))}
+
+      {/* Odabrano stajalište (npr. iz pretrage) istaknuto je i kad su stanice sakrivene */}
+      {selectedStop && (
+        <CircleMarker
+          key={`selected-stop-${selectedStop.id}`}
+          center={[selectedStop.lat, selectedStop.lon]}
+          radius={11}
+          interactive={false}
+          pathOptions={{ color: '#f59e0b', weight: 4, fillColor: '#ffffff', fillOpacity: 0.9 }}
+        />
+      )}
 
       {/* Stanice */}
       {showStops && <StopMarkers stops={stops} onStopClick={onStopClick} />}

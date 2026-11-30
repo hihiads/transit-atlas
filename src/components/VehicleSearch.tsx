@@ -1,12 +1,17 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Search } from 'lucide-react';
 import RareVehicleFollows from './RareVehicleFollows';
 import { t } from '../services/i18n';
-import type { Vehicle } from '../types';
+import { nearestStop, searchStops } from '../services/stopSearch';
+import type { Stop, Vehicle } from '../types';
 
-export default function VehicleSearch({ vehicles, onSelect, onClose }: {
+export default function VehicleSearch({ vehicles, stops = [], origin, onSelect, onStopSelect, onClose }: {
   vehicles: Vehicle[];
+  stops?: Stop[];
+  /** Točka od koje se među stajalištima istog imena bira najbliže (korisnik ili središte karte) */
+  origin?: [number, number];
   onSelect: (vehicle: Vehicle) => void;
+  onStopSelect?: (stop: Stop) => void;
   onClose: () => void;
 }) {
   const [query, setQuery] = useState('');
@@ -21,25 +26,46 @@ export default function VehicleSearch({ vehicles, onSelect, onClose }: {
     return [];
   }).sort((a, b) => a.rank - b.rank) : [];
 
+  const stopGroups = useMemo(() => onStopSelect ? searchStops(stops, query) : [], [stops, query, onStopSelect]);
+  // Upit koji počinje brojem je linija ili ID vozila pa vozila idu prva; inače su prva stajališta
+  const vehiclesFirst = /^\d/.test(query.trim());
+
+  const vehicleResults = matches.length > 0 && <>
+    <p className="px-3 pt-2 text-[11px] font-bold uppercase tracking-wide text-slate-500">{t("Vozila")}</p>
+    <ul className="max-h-[35dvh] divide-y divide-slate-100 overflow-y-auto">
+      {matches.slice(0, 24).map(({ vehicle }) => <li key={vehicle.id}>
+        <button type="button" onClick={() => onSelect(vehicle)} className="block min-h-11 w-full rounded-lg px-3 py-2 text-left hover:bg-slate-100">
+          <span className="block text-sm font-bold">{t("Linija") + " "}{vehicle.line} · {vehicle.type === 'bus' ? t("Autobus") : vehicle.type === 'tram' ? t("Tramvaj") : t("Vozilo")}{vehicle.zetId && ` · ${vehicle.zetId}`}</span>
+          <span className="block truncate text-xs text-slate-600">{vehicle.direction}{vehicle.rare && ` · ${t("Rijetko vozilo")}`}</span>
+        </button>
+      </li>)}
+    </ul>
+  </>;
+  const stopResults = stopGroups.length > 0 && <>
+    <p className="px-3 pt-2 text-[11px] font-bold uppercase tracking-wide text-slate-500">{t("Stajališta")}</p>
+    <ul className="divide-y divide-slate-100">
+      {stopGroups.map(group => <li key={group.name}>
+        <button type="button" onClick={() => onStopSelect?.(nearestStop(group, origin ?? [group.stops[0].lat, group.stops[0].lon]))}
+          className="block min-h-11 w-full rounded-lg px-3 py-2 text-left hover:bg-slate-100">
+          <span className="block truncate text-sm font-bold">{group.name}</span>
+          <span className="block text-xs text-slate-600">{group.stops.length > 1 ? t("{0} stajališta", group.stops.length) : group.stops[0].code ? t("Kod:") + " " + group.stops[0].code : t("Stajalište")}</span>
+        </button>
+      </li>)}
+    </ul>
+  </>;
+
   return (
-    <section id="vehicle-search" aria-label={t("Pretraži vozila")} onKeyDown={event => {
+    <section id="vehicle-search" aria-label={t("Pretraži vozila i stajališta")} onKeyDown={event => {
       if (event.key === 'Escape') onClose();
     }} className="absolute left-3 right-3 top-full z-[1200] mt-1 rounded-2xl border border-slate-200 bg-white p-3 text-slate-900 shadow-xl sm:left-auto sm:right-5 sm:w-96">
       <label className="flex items-center gap-2 rounded-xl border border-slate-300 px-3 focus-within:ring-2 focus-within:ring-teal-700">
         <Search size={17} aria-hidden="true" />
         <input autoFocus type="search" maxLength={100} value={query} onChange={event => setQuery(event.target.value)}
-          aria-label={t("Broj linije ili ZET ID")} placeholder={t("Broj linije ili ZET ID")}
+          aria-label={onStopSelect ? t("Linija, ZET ID ili stajalište") : t("Broj linije ili ZET ID")} placeholder={onStopSelect ? t("Linija, ZET ID ili stajalište") : t("Broj linije ili ZET ID")}
           className="min-h-11 w-full min-w-0 rounded-lg bg-transparent px-1 text-base outline-none" />
       </label>
-      {term && matches.length === 0 && <p role="status" className="p-3 text-sm text-slate-600">{t("Nema vozila s tim brojem.")}</p>}
-      {matches.length > 0 && <ul className="mt-1 max-h-[35dvh] divide-y divide-slate-100 overflow-y-auto">
-        {matches.slice(0, 24).map(({ vehicle }) => <li key={vehicle.id}>
-          <button type="button" onClick={() => onSelect(vehicle)} className="block min-h-11 w-full rounded-lg px-3 py-2 text-left hover:bg-slate-100">
-            <span className="block text-sm font-bold">{t("Linija") + " "}{vehicle.line} · {vehicle.type === 'bus' ? t("Autobus") : vehicle.type === 'tram' ? t("Tramvaj") : t("Vozilo")}{vehicle.zetId && ` · ${vehicle.zetId}`}</span>
-            <span className="block truncate text-xs text-slate-600">{vehicle.direction}{vehicle.rare && ` · ${t("Rijetko vozilo")}`}</span>
-          </button>
-        </li>)}
-      </ul>}
+      {term && matches.length === 0 && stopGroups.length === 0 && <p role="status" className="p-3 text-sm text-slate-600">{onStopSelect ? t("Nema rezultata.") : t("Nema vozila s tim brojem.")}</p>}
+      {vehiclesFirst ? <>{vehicleResults}{stopResults}</> : <>{stopResults}{vehicleResults}</>}
       {!term && <details className="mt-2 border-t border-slate-200 pt-2" onToggle={event => setShowFollows(event.currentTarget.open)}>
         <summary className="cursor-pointer rounded-lg px-2 py-2 text-sm font-semibold">{t("Praćenje rijetkih vozila")}</summary>
         {showFollows && <RareVehicleFollows />}

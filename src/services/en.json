@@ -734,5 +734,12 @@
   "Približi kartu da se vide stanice": "Zoom in to see stops",
   "Izgled vozila na karti": "Vehicle icons on the map",
   "Osnovne": "Basic",
-  "Krugovi": "Circles"
+  "Krugovi": "Circles",
+  "Linija, ZET ID ili stajalište": "Line, ZET ID or stop",
+  "Pretraži vozila i stajališta": "Search vehicles and stops",
+  "Stajališta": "Stops",
+  "Stajalište": "Stop",
+  "Vozila": "Vehicles",
+  "{0} stajališta": "{0} stops",
+  "Nema rezultata.": "No results."
 }
