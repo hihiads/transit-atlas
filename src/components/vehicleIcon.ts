@@ -56,7 +56,8 @@ export function vehicleIcon(type: Vehicle['type'], line: string, rare = false) {
 
   const icon = L.divIcon({
     className: `vehicle-marker${rare ? ' rare-marker' : ''}`,
-    html: `<div class="vm${image ? '' : ' vm-unknown'}" style="--iw:${width};--ih:${height}">${body}<div class="vehicle-marker-line">${escapeHtml(line)}</div></div>`,
+    // Isti element nosi oba izgleda (slika i krug); koji se vidi određuje klasa na karti (.vi-circles)
+    html: `<div class="vm ${image ? `vm-${type}` : 'vm-unknown'}" style="--iw:${width};--ih:${height}">${body}${image ? '<div class="vehicle-marker-glyph"></div>' : ''}<div class="vehicle-marker-line">${escapeHtml(line)}</div></div>`,
     iconSize: [0, 0],
     iconAnchor: [0, 0],
   });

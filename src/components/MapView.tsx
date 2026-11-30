@@ -7,6 +7,7 @@ import { HeadingTracker } from '../services/vehicleHeading';
 import VehicleMarker from './VehicleMarker';
 import { vehicleScale } from './vehicleIcon';
 import { setMotionPaused } from '../services/markerMotion';
+import { VehicleIconStyle } from '../services/vehicleIconStyle';
 
 interface MapViewProps {
   vehicles: Vehicle[];
@@ -18,6 +19,7 @@ interface MapViewProps {
   selectedRouteIds?: string[];
   routeStops?: Stop[];
   darkMode?: boolean;
+  vehicleIconStyle?: VehicleIconStyle;
   userLocation?: [number, number];
   onVehicleClick: (vehicle: Vehicle) => void;
   onStopClick: (stop: Stop) => void;
@@ -60,6 +62,17 @@ function VehicleScaleController() {
       setMotionPaused(false);
     };
   }, [map]);
+  return null;
+}
+
+/** Izgled vozila (slike ili krugovi) prebacuje se klasom na karti; ikone se pritom ne grade ponovno. */
+function VehicleStyleController({ style }: { style: VehicleIconStyle }) {
+  const map = useMap();
+  useEffect(() => {
+    const container = map.getContainer();
+    container.classList.add(`vi-${style}`);
+    return () => container.classList.remove(`vi-${style}`);
+  }, [map, style]);
   return null;
 }
 
@@ -138,6 +151,7 @@ export default function MapView({
   selectedRouteIds = [],
   routeStops = [],
   darkMode = false,
+  vehicleIconStyle = 'basic',
   userLocation,
   onVehicleClick,
   onStopClick,
@@ -159,6 +173,7 @@ export default function MapView({
       <ZoomControl zoomInTitle={t("Povećaj kartu")} zoomOutTitle={t("Smanji kartu")} />
       <MapController center={center} zoom={zoom} />
       <VehicleScaleController />
+      <VehicleStyleController style={vehicleIconStyle} />
       <TileLayer
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"

@@ -24,6 +24,8 @@ import InstallAppPrompt from './components/InstallAppPrompt';
 import TransitLoadingAnimation from './components/TransitLoadingAnimation';
 import { reportActivity } from './services/activity';
 import { useFavorites } from './services/favorites';
+import { useVehicleIconStyle } from './services/vehicleIconStyle';
+import VehicleIconPicker from './components/VehicleIconPicker';
 
 function App() {
   const { user } = useAuth();
@@ -65,6 +67,7 @@ function App() {
 
   const [selectedType, setSelectedType] = useState<'all' | 'bus' | 'tram'>('all');
   const [selectedLine, setSelectedLine] = useState<string>('');
+  const [vehicleIconStyle, setVehicleIconStyle] = useVehicleIconStyle();
   const { favorites, toggleLine: toggleFavoriteLine, toggleStop: toggleFavoriteStop } = useFavorites();
   const [onlyFavorites, setOnlyFavorites] = useState(() => localStorage.getItem('transit-only-favorites') === '1');
 
@@ -400,6 +403,7 @@ function App() {
           <LanguageSelect />
           <a href="/vehicle-history" className="mb-2 flex min-h-11 items-center rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-800 shadow-sm">{t("Povijest vozila")}</a>
           <button type="button" aria-pressed={darkMode} onClick={() => setDarkMode(enabled => !enabled)} className="mb-2 min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-left text-sm font-semibold text-slate-800 shadow-sm">{darkMode ? t("☀️ Svijetli način rada") : t("🌙 Tamni način rada")}</button>
+          <VehicleIconPicker value={vehicleIconStyle} onChange={setVehicleIconStyle} />
           <details className="mb-2 rounded-xl border border-slate-200 bg-white p-2">
             <summary className="cursor-pointer rounded-lg px-2 py-2 text-sm font-semibold">{t("Postavke karte")}</summary>
             <div className="grid grid-cols-1 gap-2 pt-2" onClickCapture={event => reportActivity(event.nativeEvent)}>
@@ -439,7 +443,7 @@ function App() {
           <div className="absolute left-14 right-3 top-2 z-[999] md:hidden">
             <FilterPanel compact {...filterPanelProps} />
           </div>
-        {selectedCity.status === 'active' ? <MapView vehicles={filteredVehicles} stops={showStops ? stops : []} shapes={shapes} center={mapCenter} zoom={mapZoom} userLocation={userLocation} showStops={showStops} selectedRouteIds={showSelectedRoute ? selectedRouteIds : []} routeStops={showSelectedRoute ? tripStops : []} darkMode={darkMode} onVehicleClick={setSelectedVehicle} onStopClick={(stop) => { setNearestDistance(null); setSelectedStop(stop); }} /> : <div className="flex h-full w-full items-center justify-center bg-gray-100"><div className="max-w-md p-8 text-center"><div className="mb-2 text-2xl font-bold text-gray-800">{selectedCity.name}</div><div className="mb-4 text-gray-600">{t("Podaci uživo trenutno nisu dostupni za ovaj grad.")}</div><div className="text-sm text-gray-500">{t("Uskoro ćemo dodati podršku za više gradova.")}</div></div></div>}
+        {selectedCity.status === 'active' ? <MapView vehicles={filteredVehicles} stops={showStops ? stops : []} shapes={shapes} center={mapCenter} zoom={mapZoom} userLocation={userLocation} showStops={showStops} selectedRouteIds={showSelectedRoute ? selectedRouteIds : []} routeStops={showSelectedRoute ? tripStops : []} darkMode={darkMode} vehicleIconStyle={vehicleIconStyle} onVehicleClick={setSelectedVehicle} onStopClick={(stop) => { setNearestDistance(null); setSelectedStop(stop); }} /> : <div className="flex h-full w-full items-center justify-center bg-gray-100"><div className="max-w-md p-8 text-center"><div className="mb-2 text-2xl font-bold text-gray-800">{selectedCity.name}</div><div className="mb-4 text-gray-600">{t("Podaci uživo trenutno nisu dostupni za ovaj grad.")}</div><div className="text-sm text-gray-500">{t("Uskoro ćemo dodati podršku za više gradova.")}</div></div></div>}
         </div>
       </div>
       {selectedVehicle && (

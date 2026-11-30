@@ -87,6 +87,20 @@ html[data-theme='dark'] .leaflet-popup-content-wrapper, html[data-theme='dark'] 
 .vehicle-marker-line { position: absolute; left: 0; translate: -50% 0; top: calc((var(--ih) * 0.5 + var(--ext)) * var(--k) * 1px + 2px);
   min-width: 24px; height: 18px; padding: 0 6px; border-radius: 9px; background: #0b3d91; color: #fff; border: 1.5px solid #fff; font-size: 12px; font-weight: 800; line-height: 15px; text-align: center; letter-spacing: 0.01em; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45); white-space: nowrap; box-sizing: content-box; }
 .vs-small .vehicle-marker-line { min-width: 18px; height: 14px; padding: 0 4px; border-radius: 7px; font-size: 10px; line-height: 11px; }
+/* Izgled "Krugovi": isti marker, umjesto slike vozila vidi se krug s oznakom tipa (klasu .vi-circles postavlja MapView) */
+.vehicle-marker-glyph { display: none; position: absolute; left: 0; top: 0; box-sizing: border-box; border-radius: 9999px; border-style: solid; border-color: #fff; pointer-events: none;
+  width: calc(32 * var(--k) * 1px); height: calc(32 * var(--k) * 1px);
+  margin-left: calc(32 * var(--k) * -0.5px); margin-top: calc(32 * var(--k) * -0.5px);
+  border-width: calc(max(1, 2 * var(--k)) * 1px); box-shadow: 0 4px 8px rgba(0, 0, 0, 0.3); }
+.vehicle-marker-glyph::after { content: ''; position: absolute; inset: 18%; background-position: center; background-repeat: no-repeat; background-size: contain; }
+.vm-tram .vehicle-marker-glyph { background: #dc2626; }
+.vm-bus .vehicle-marker-glyph { background: #2563eb; }
+.vm-tram .vehicle-marker-glyph::after { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='white'%3E%3Cpath d='M3 4a2 2 0 012-2h10a2 2 0 012 2v10a2 2 0 01-2 2H5a2 2 0 01-2-2V4zm3 2v8h8V6H6z'/%3E%3C/svg%3E"); }
+.vm-bus .vehicle-marker-glyph::after { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='white'%3E%3Cpath d='M4 4a2 2 0 00-2 2v6a2 2 0 002 2h12a2 2 0 002-2V6a2 2 0 00-2-2H4zm0 2h12v6H4V6z'/%3E%3C/svg%3E"); }
+.vi-circles .vm:not(.vm-unknown) .vehicle-marker-img { display: none; }
+.vi-circles .vm:not(.vm-unknown) .vehicle-marker-glyph { display: block; }
+.vi-circles .vm:not(.vm-unknown) .vehicle-marker-line { top: calc(16 * var(--k) * 1px + 2px); }
+.rare-marker .vehicle-marker-glyph { outline: 3px solid #d97706; outline-offset: 2px; }
 /* Okretanje slike animira se tek kad je ikona postavljena (klasu dodaje VehicleMarker); zoom se ne animira */
 .vehicle-marker-ready .vm { transition: --rot 0.7s ease, --flip 0.7s ease, --ext 0.7s ease; }
 @media (prefers-reduced-motion: reduce) { .vehicle-marker-ready .vm { transition: none; } }

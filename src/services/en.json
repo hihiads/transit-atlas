@@ -731,5 +731,8 @@
   "Očisti": "Clear",
   "Odaberi liniju ili stanicu i označi je zvjezdicom da je brzo pronađeš.": "Pick a line or stop and mark it with a star to find it quickly.",
   "Samo omiljene linije": "Favourite lines only",
-  "Približi kartu da se vide stanice": "Zoom in to see stops"
+  "Približi kartu da se vide stanice": "Zoom in to see stops",
+  "Izgled vozila na karti": "Vehicle icons on the map",
+  "Osnovne": "Basic",
+  "Krugovi": "Circles"
 }
