@@ -16,6 +16,7 @@ import authRoutes from './routes/auth.js';
 import adminRoutes from './routes/admin.js';
 import { zetVehicleId } from './services/zetFleet.js';
 import { servedStopIds as computeServedStopIds } from './services/servedStops.js';
+import { sendStaticJson } from './services/staticJson.js';
 import { getBusFleetEntry } from './services/busRegistrations.js';
 import { readVehicleNotices, recordVehicleReport, validateVehicleReport } from './services/vehicleReports.js';
 import User from './models/User.js';
@@ -772,6 +773,9 @@ function servedStopIds(data) {
   return ids;
 }
 
+const stopsPayloadCache = new WeakMap();
+const routesPayloadCache = new WeakMap();
+
 // Stanice
 app.get('/api/stops/:cityId', (req, res) => {
   const { cityId } = req.params;
@@ -783,18 +787,25 @@ app.get('/api/stops/:cityId', (req, res) => {
 
   const served = servedStopIds(data);
   const stops = served.size ? data.stops.filter(stop => served.has(String(stop.stop_id))) : data.stops;
-  res.json({
-    stops: stops.map(stop => ({
-      id: stop.stop_id,
-      name: stop.stop_name,
-      lat: parseFloat(stop.stop_lat),
-      lon: parseFloat(stop.stop_lon),
-      code: stop.stop_code == null ? null : String(stop.stop_code),
-      wheelchairAccessible: stop.wheelchair_boarding === '1'
-    })),
-    status: 'loaded',
-    count: stops.length
-  });
+  // Isti objekt dok se podaci ne promijene, pa se serijalizira i gzipa samo jednom
+  const cacheKey = served.size ? served : data.stops;
+  let payload = stopsPayloadCache.get(cacheKey);
+  if (!payload) {
+    payload = {
+      stops: stops.map(stop => ({
+        id: stop.stop_id,
+        name: stop.stop_name,
+        lat: parseFloat(stop.stop_lat),
+        lon: parseFloat(stop.stop_lon),
+        code: stop.stop_code == null ? null : String(stop.stop_code),
+        wheelchairAccessible: stop.wheelchair_boarding === '1'
+      })),
+      status: 'loaded',
+      count: stops.length
+    };
+    stopsPayloadCache.set(cacheKey, payload);
+  }
+  sendStaticJson(req, res, payload);
 });
 
 // Linije
@@ -806,18 +817,23 @@ app.get('/api/routes/:cityId', (req, res) => {
     return res.json({ routes: [], status: 'unavailable' });
   }
 
-  res.json({
-    routes: data.routes.map(route => ({
-      id: String(route.route_id),
-      shortName: String(route.route_short_name ?? ''),
-      longName: String(route.route_long_name ?? ''),
-      type: cityId === 'hzpp' ? 'train' : Number(route.route_type) === 0 ? 'tram' : 'bus',
-      color: route.route_color || null,
-      textColor: route.route_text_color || null
-    })),
-    status: 'loaded',
-    count: data.routes.length
-  });
+  let payload = routesPayloadCache.get(data.routes);
+  if (!payload) {
+    payload = {
+      routes: data.routes.map(route => ({
+        id: String(route.route_id),
+        shortName: String(route.route_short_name ?? ''),
+        longName: String(route.route_long_name ?? ''),
+        type: cityId === 'hzpp' ? 'train' : Number(route.route_type) === 0 ? 'tram' : 'bus',
+        color: route.route_color || null,
+        textColor: route.route_text_color || null
+      })),
+      status: 'loaded',
+      count: data.routes.length
+    };
+    routesPayloadCache.set(data.routes, payload);
+  }
+  sendStaticJson(req, res, payload);
 });
 
 // GTFS trase - heavy limiter
@@ -829,6 +845,8 @@ app.get('/api/shapes/:cityId', heavyLimiter, (req, res) => {
     return res.json({ shapes: [], status: 'unavailable' });
   }
 
+  // Trase se mijenjaju najviše jednom dnevno; privremeni odgovori se ne keširaju
+  if (data.shapeResponse?.status === 'loaded') return sendStaticJson(req, res, data.shapeResponse);
   res.json(data.shapeResponse);
 });
 
