@@ -69,15 +69,27 @@ html[data-theme='dark'] .leaflet-control-attribution a { color:#7dd3fc !importan
 html[data-theme='dark'] .leaflet-control-zoom a { background:#17212d !important; color:#e2e8f0 !important; border-color:#344252 !important; }
 html[data-theme='dark'] .leaflet-popup-content-wrapper, html[data-theme='dark'] .leaflet-popup-tip { background:#17212d; color:#e2e8f0; }
 
-/* Markeri vozila: slika vozila + broj linije ispod */
-.vehicle-marker { position: relative; background: none; border: 0; }
-.vehicle-marker-img { max-width: none !important; position: absolute; top: 0; display: block; transform-origin: center; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.45)); pointer-events: none; user-select: none; }
-.vehicle-marker-unknown { position: absolute; top: 0; box-sizing: border-box; border-radius: 9999px; background: #64748b; border: 2px solid #fff; color: #fff; font-weight: 700; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35); }
-.vehicle-marker-line { position: absolute; left: 50%; translate: -50% 0; min-width: 24px; height: 18px; padding: 0 6px; border-radius: 9px; background: #0b3d91; color: #fff; border: 1.5px solid #fff; font-size: 12px; font-weight: 800; line-height: 15px; text-align: center; letter-spacing: 0.01em; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45); white-space: nowrap; }
-/* Okretanje slike i pomak oznake linije animiraju se tek kad je ikona postavljena (klasa dodana iz VehicleMarker) */
-.vehicle-marker-ready .vehicle-marker-img { transition: transform 0.7s ease; }
-.vehicle-marker-ready .vehicle-marker-line { transition: top 0.7s ease; }
-@media (prefers-reduced-motion: reduce) { .vehicle-marker-ready .vehicle-marker-img, .vehicle-marker-ready .vehicle-marker-line { transition: none; } }
+/* Markeri vozila: slika vozila + broj linije ispod. Veličinu daje --vs (postavlja VehicleScaleController),
+   smjer daju --rot, --flip i --ext (postavlja applyVehiclePose). */
+@property --rot { syntax: '<angle>'; inherits: true; initial-value: 0deg; }
+@property --flip { syntax: '<number>'; inherits: true; initial-value: 1; }
+@property --ext { syntax: '<number>'; inherits: true; initial-value: 0; }
+.leaflet-container { --vs: 1; }
+.vehicle-marker { background: none; border: 0; }
+.vm { position: relative; width: 0; height: 0; --k: var(--vs); }
+.vm-unknown { --k: max(var(--vs), 0.7); }
+.vehicle-marker-img { position: absolute; left: 0; top: 0; display: block; max-width: none !important; box-sizing: border-box;
+  width: calc(var(--iw) * var(--k) * 1px); height: calc(var(--ih) * var(--k) * 1px);
+  margin-left: calc(var(--iw) * var(--k) * -0.5px); margin-top: calc(var(--ih) * var(--k) * -0.5px);
+  transform: rotate(var(--rot)) scaleX(var(--flip));
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.45)); pointer-events: none; user-select: none; }
+.vehicle-marker-unknown { border-radius: 9999px; background: #64748b; border: 2px solid #fff; color: #fff; font-weight: 700; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35); filter: none; }
+.vehicle-marker-line { position: absolute; left: 0; translate: -50% 0; top: calc((var(--ih) * 0.5 + var(--ext)) * var(--k) * 1px + 2px);
+  min-width: 24px; height: 18px; padding: 0 6px; border-radius: 9px; background: #0b3d91; color: #fff; border: 1.5px solid #fff; font-size: 12px; font-weight: 800; line-height: 15px; text-align: center; letter-spacing: 0.01em; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45); white-space: nowrap; box-sizing: content-box; }
+.vs-small .vehicle-marker-line { min-width: 18px; height: 14px; padding: 0 4px; border-radius: 7px; font-size: 10px; line-height: 11px; }
+/* Okretanje slike animira se tek kad je ikona postavljena (klasu dodaje VehicleMarker); zoom se ne animira */
+.vehicle-marker-ready .vm { transition: --rot 0.7s ease, --flip 0.7s ease, --ext 0.7s ease; }
+@media (prefers-reduced-motion: reduce) { .vehicle-marker-ready .vm { transition: none; } }
 .rare-marker .vehicle-marker-img { filter: drop-shadow(0 0 2px #d97706) drop-shadow(0 0 4px #d97706) drop-shadow(0 2px 3px rgba(0, 0, 0, 0.45)); }
 .rare-marker .vehicle-marker-line { background: #d97706; border-color: #fff; }
-.rare-marker .vehicle-marker-unknown { outline: 3px solid #d97706; outline-offset: 2px; }
+.rare-marker .vehicle-marker-unknown { outline: 3px solid #d97706; outline-offset: 2px; filter: none; }

@@ -1,10 +1,12 @@
 import { t } from '../services/i18n';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import type L from 'leaflet';
 import { MapContainer, TileLayer, Popup, useMap, useMapEvents, CircleMarker, Polyline, ZoomControl } from 'react-leaflet';
 import { Vehicle, Stop, TransitShape } from '../types';
 import { HeadingTracker } from '../services/vehicleHeading';
 import VehicleMarker from './VehicleMarker';
 import { vehicleScale } from './vehicleIcon';
+import { setMotionPaused } from '../services/markerMotion';
 
 interface MapViewProps {
   vehicles: Vehicle[];
@@ -31,85 +33,57 @@ function MapController({ center, zoom }: { center: [number, number]; zoom: numbe
   return null;
 }
 
-function ZoomWatcher({ onZoom }: { onZoom: (zoom: number) => void }) {
-  const map = useMapEvents({ zoomend: () => onZoom(map.getZoom()) });
+/**
+ * Veličina vozila ide preko CSS varijable na karti, pa promjena zooma ne uzrokuje
+ * ni React render ni ponovno građenje ikona. Animacija pomaka staje dok traje zoom.
+ */
+function VehicleScaleController() {
+  const map = useMap();
+  useEffect(() => {
+    const container = map.getContainer();
+    const apply = (zoom: number) => {
+      const scale = vehicleScale(zoom);
+      container.style.setProperty('--vs', String(Math.round(scale * 100) / 100));
+      container.classList.toggle('vs-small', scale < 0.7);
+    };
+    apply(map.getZoom());
+    const onZoomAnim = (event: L.ZoomAnimEvent) => apply(event.zoom);
+    const onZoomStart = () => setMotionPaused(true);
+    const onZoomEnd = () => { apply(map.getZoom()); setMotionPaused(false); };
+    map.on('zoomanim', onZoomAnim);
+    map.on('zoomstart', onZoomStart);
+    map.on('zoomend', onZoomEnd);
+    return () => {
+      map.off('zoomanim', onZoomAnim);
+      map.off('zoomstart', onZoomStart);
+      map.off('zoomend', onZoomEnd);
+      setMotionPaused(false);
+    };
+  }, [map]);
   return null;
 }
 
-export default function MapView({
-  vehicles,
-  stops,
-  shapes,
-  center,
-  zoom,
-  showStops,
-  selectedRouteIds = [],
-  routeStops = [],
-  darkMode = false,
-  userLocation,
-  onVehicleClick,
-  onStopClick,
-}: MapViewProps) {
-  const [mapZoom, setMapZoom] = useState(zoom);
-  const scale = vehicleScale(mapZoom);
-  const headings = useRef(new HeadingTracker());
-  useMemo(() => {
-    headings.current.setShapes(shapes);
-    headings.current.update(vehicles);
-  }, [vehicles, shapes]);
+// Najmanji zoom na kojem se crtaju stajališta; dalje od toga ih je previše za crtanje
+const MIN_STOP_ZOOM = 14;
 
+/** Crta samo stajališta u vidnom polju (uz rezervu), umjesto svih nekoliko tisuća. */
+function StopMarkers({ stops, onStopClick }: { stops: Stop[]; onStopClick: (stop: Stop) => void }) {
+  const map = useMap();
+  const [view, setView] = useState(() => ({ bounds: map.getBounds().pad(0.3), zoom: map.getZoom() }));
+  useMapEvents({
+    moveend: () => setView({ bounds: map.getBounds().pad(0.3), zoom: map.getZoom() }),
+    zoomend: () => setView({ bounds: map.getBounds().pad(0.3), zoom: map.getZoom() }),
+  });
+  const visible = useMemo(
+    () => view.zoom < MIN_STOP_ZOOM ? [] : stops.filter(stop => view.bounds.contains([stop.lat, stop.lon])),
+    [stops, view]
+  );
   return (
-    <div role="region" aria-label={t("Interaktivna karta javnog prijevoza. Koristite kontrole za zumiranje i pomicanje karte.")} className="h-full w-full">
-    <MapContainer
-      center={center}
-      zoom={zoom}
-      className="w-full h-full"
-      zoomControl={false}
-    >
-      <ZoomControl zoomInTitle={t("Povećaj kartu")} zoomOutTitle={t("Smanji kartu")} />
-      <MapController center={center} zoom={zoom} />
-      <ZoomWatcher onZoom={setMapZoom} />
-      <TileLayer
-        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-      />
-
-      {userLocation && <CircleMarker center={userLocation} radius={8} pathOptions={{ color: '#fff', weight: 3, fillColor: '#2563eb', fillOpacity: 1 }}><Popup>{t("Vaša lokacija")}</Popup></CircleMarker>}
-
-      {shapes.filter(shape => selectedRouteIds.includes(shape.routeId) && shape.coordinates.length > 1).map(shape => (
-        <Polyline
-          key={`selected-${shape.id}`}
-          positions={shape.coordinates}
-          pathOptions={{ color: darkMode ? '#ffffff' : '#000000', weight: 5, opacity: 0.9 }}
-        />
-      ))}
-
-      {routeStops.map(stop => (
-        <CircleMarker
-          key={`route-stop-${stop.id}`}
-          center={[stop.lat, stop.lon]}
-          radius={6}
-          pathOptions={{ color: '#1d4ed8', fillColor: '#ffffff', fillOpacity: 1, weight: 3 }}
-          eventHandlers={{
-            click: () => onStopClick(stop),
-            add: (event) => {
-              const path = event.target.getElement() as SVGElement;
-              path.setAttribute('tabindex', '0');
-              path.setAttribute('role', 'button');
-              path.setAttribute('aria-label', t("Otvori stajalište {0}", stop.name));
-              path.addEventListener('keydown', (keyEvent) => {
-                if (keyEvent.key === 'Enter' || keyEvent.key === ' ') {
-                  keyEvent.preventDefault();
-                  onStopClick(stop);
-                }
-              });
-            }
-          }}
-        />
-      ))}
-
-      {/* Stanice */}
-      {showStops && stops.map((stop) => (
+    <>
+      {view.zoom < MIN_STOP_ZOOM && (
+        <div role="status" className="pointer-events-none absolute bottom-9 left-1/2 z-[500] -translate-x-1/2 whitespace-nowrap rounded-full bg-[#071a2b]/90 px-3 py-1.5 text-xs font-semibold text-white">{t("Približi kartu da se vide stanice")}</div>
+      )}
+      {visible.map((stop) => (
         <CircleMarker
           key={stop.id}
           center={[stop.lat, stop.lon]}
@@ -150,13 +124,88 @@ export default function MapView({
           </Popup>
         </CircleMarker>
       ))}
+    </>
+  );
+}
+
+export default function MapView({
+  vehicles,
+  stops,
+  shapes,
+  center,
+  zoom,
+  showStops,
+  selectedRouteIds = [],
+  routeStops = [],
+  darkMode = false,
+  userLocation,
+  onVehicleClick,
+  onStopClick,
+}: MapViewProps) {
+  const headings = useRef(new HeadingTracker());
+  useMemo(() => {
+    headings.current.setShapes(shapes);
+    headings.current.update(vehicles);
+  }, [vehicles, shapes]);
+
+  return (
+    <div role="region" aria-label={t("Interaktivna karta javnog prijevoza. Koristite kontrole za zumiranje i pomicanje karte.")} className="h-full w-full">
+    <MapContainer
+      center={center}
+      zoom={zoom}
+      className="w-full h-full"
+      zoomControl={false}
+    >
+      <ZoomControl zoomInTitle={t("Povećaj kartu")} zoomOutTitle={t("Smanji kartu")} />
+      <MapController center={center} zoom={zoom} />
+      <VehicleScaleController />
+      <TileLayer
+        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+      />
+
+      {userLocation && <CircleMarker center={userLocation} radius={8} pathOptions={{ color: '#fff', weight: 3, fillColor: '#2563eb', fillOpacity: 1 }}><Popup>{t("Vaša lokacija")}</Popup></CircleMarker>}
+
+      {shapes.filter(shape => selectedRouteIds.includes(shape.routeId) && shape.coordinates.length > 1).map(shape => (
+        <Polyline
+          key={`selected-${shape.id}`}
+          positions={shape.coordinates}
+          pathOptions={{ color: darkMode ? '#ffffff' : '#000000', weight: 5, opacity: 0.9 }}
+        />
+      ))}
+
+      {routeStops.map(stop => (
+        <CircleMarker
+          key={`route-stop-${stop.id}`}
+          center={[stop.lat, stop.lon]}
+          radius={6}
+          pathOptions={{ color: '#1d4ed8', fillColor: '#ffffff', fillOpacity: 1, weight: 3 }}
+          eventHandlers={{
+            click: () => onStopClick(stop),
+            add: (event) => {
+              const path = event.target.getElement() as SVGElement;
+              path.setAttribute('tabindex', '0');
+              path.setAttribute('role', 'button');
+              path.setAttribute('aria-label', t("Otvori stajalište {0}", stop.name));
+              path.addEventListener('keydown', (keyEvent) => {
+                if (keyEvent.key === 'Enter' || keyEvent.key === ' ') {
+                  keyEvent.preventDefault();
+                  onStopClick(stop);
+                }
+              });
+            }
+          }}
+        />
+      ))}
+
+      {/* Stanice */}
+      {showStops && <StopMarkers stops={stops} onStopClick={onStopClick} />}
 
       {/* Vozila */}
       {vehicles.map((vehicle) => (
         <VehicleMarker
           key={vehicle.id}
           vehicle={vehicle}
-          scale={scale}
           bearing={headings.current.get(vehicle.id)}
           onClick={onVehicleClick}
         />

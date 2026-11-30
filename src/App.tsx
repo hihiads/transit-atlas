@@ -1,5 +1,5 @@
 import { t } from './services/i18n';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import MapView from './components/MapView';
 import SiteAnnouncement from './components/SiteAnnouncement';
 import Header from './components/Header';
@@ -32,7 +32,6 @@ function App() {
   const [routes, setRoutes] = useState<Route[]>([]);
   const [stops, setStops] = useState<Stop[]>([]);
   const [shapes, setShapes] = useState<TransitShape[]>([]);
-  const [filteredVehicles, setFilteredVehicles] = useState<Vehicle[]>([]);
   const [selectedVehicle, setSelectedVehicle] = useState<Vehicle | null>(null);
   const [profileVehicle, setProfileVehicle] = useState<Vehicle | null>(null);
   const [selectedStop, setSelectedStop] = useState<Stop | null>(null);
@@ -212,24 +211,27 @@ function App() {
       .then(response => setShapes(response.shapes))
       .catch(() => setShapes([]));
 
-    // Osvježi podatke svakih 10 sekundi
-    const interval = setInterval(() => {
-      if (selectedCity.status === 'active') {
-        api.getVehicles(selectedCity.id)
-          .then(response => {
-            if (cancelled) return;
-            setVehicles(response.vehicles);
-            setDataStatus(response.status);
-            setMaintenance(Boolean(response.maintenance));
-            if (response.maintenance) { setSelectedVehicle(null); setProfileVehicle(null); }
-          })
-          .catch(() => {});
-      }
-    }, 10000);
+    // Osvježi podatke svakih 10 sekundi; dok je tab skriven preskačemo, a pri povratku odmah osvježimo
+    const refreshVehicles = () => {
+      if (selectedCity.status !== 'active') return;
+      api.getVehicles(selectedCity.id)
+        .then(response => {
+          if (cancelled) return;
+          setVehicles(response.vehicles);
+          setDataStatus(response.status);
+          setMaintenance(Boolean(response.maintenance));
+          if (response.maintenance) { setSelectedVehicle(null); setProfileVehicle(null); }
+        })
+        .catch(() => {});
+    };
+    const interval = setInterval(() => { if (!document.hidden) refreshVehicles(); }, 10000);
+    const onVisibilityChange = () => { if (!document.hidden) refreshVehicles(); };
+    document.addEventListener('visibilitychange', onVisibilityChange);
 
     return () => {
       cancelled = true;
       clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       if (routeRetry !== undefined) window.clearTimeout(routeRetry);
       if (stopsRetry !== undefined) window.clearTimeout(stopsRetry);
     };
@@ -285,7 +287,8 @@ function App() {
     }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 });
   }
 
-  useEffect(() => {
+  // Izračun u renderu (useMemo) umjesto u efektu: svako osvježavanje vozila radi jedan render, ne dva
+  const filteredVehicles = useMemo(() => {
     let filtered = vehicles;
 
     if (selectedType !== 'all') {
@@ -301,7 +304,7 @@ function App() {
       filtered = filtered.filter(v => favorites.lines.includes(v.line));
     }
 
-    setFilteredVehicles(filtered);
+    return filtered;
   }, [vehicles, selectedType, selectedLine, onlyFavorites, favorites.lines]);
 
   const selectedTripId = selectedVehicle?.tripId ?? null;

@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useRef } from 'react';
-import { Marker, Popup } from 'react-leaflet';
+import { Marker, Popup, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import { relativeUpdateTime, t } from '../services/i18n';
 import { moveMarker, stopMarker } from '../services/markerMotion';
@@ -8,34 +8,34 @@ import { applyVehiclePose, vehicleIcon } from './vehicleIcon';
 
 interface VehicleMarkerProps {
   vehicle: Vehicle;
-  scale: number;
   bearing: number | null;
   onClick: (vehicle: Vehicle) => void;
 }
 
-function VehicleMarker({ vehicle, scale, bearing, onClick }: VehicleMarkerProps) {
+function VehicleMarker({ vehicle, bearing, onClick }: VehicleMarkerProps) {
+  const map = useMap();
   const markerRef = useRef<L.Marker>(null);
   // Pozicija koju Marker dobiva ostaje ista; dalje je glatko pomičemo sami (markerMotion)
   const initialPosition = useRef<[number, number]>([vehicle.lat, vehicle.lon]);
   const icon = useMemo(
-    () => vehicleIcon(vehicle.type, String(vehicle.line ?? ''), vehicle.rare, scale),
-    [vehicle.type, vehicle.line, vehicle.rare, scale]
+    () => vehicleIcon(vehicle.type, String(vehicle.line ?? ''), vehicle.rare),
+    [vehicle.type, vehicle.line, vehicle.rare]
   );
 
   useEffect(() => {
-    if (markerRef.current) moveMarker(markerRef.current, L.latLng(vehicle.lat, vehicle.lon));
-  }, [vehicle.lat, vehicle.lon]);
+    if (markerRef.current) moveMarker(markerRef.current, L.latLng(vehicle.lat, vehicle.lon), map.getBounds().pad(0.5));
+  }, [vehicle.lat, vehicle.lon, map]);
 
   useEffect(() => () => { if (markerRef.current) stopMarker(markerRef.current); }, []);
 
   useEffect(() => {
     const element = markerRef.current?.getElement();
     if (!element) return;
-    applyVehiclePose(element, vehicle.type, scale, bearing);
+    applyVehiclePose(element, vehicle.type, bearing);
     // Animacija smjera uključuje se tek nakon prvog postavljanja, da se nova ikona ne "vrti" od nule
     const frame = requestAnimationFrame(() => element.classList.add('vehicle-marker-ready'));
     return () => cancelAnimationFrame(frame);
-  }, [icon, bearing, scale, vehicle.type]);
+  }, [icon, bearing, vehicle.type]);
 
   const typeLabel = vehicle.type === 'tram' ? t("Tramvaj") : vehicle.type === 'bus' ? t("Autobus") : t("Vozilo");
 
