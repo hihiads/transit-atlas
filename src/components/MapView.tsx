@@ -1,6 +1,6 @@
 import { relativeUpdateTime, t } from '../services/i18n';
-import { useEffect, useMemo, useRef } from 'react';
-import { MapContainer, TileLayer, Marker, Popup, useMap, CircleMarker, Polyline, ZoomControl } from 'react-leaflet';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { MapContainer, TileLayer, Marker, Popup, useMap, useMapEvents, CircleMarker, Polyline, ZoomControl } from 'react-leaflet';
 import L from 'leaflet';
 import { Vehicle, Stop, TransitShape } from '../types';
 import { HeadingTracker, vehicleImagePose } from '../services/vehicleHeading';
@@ -10,8 +10,17 @@ const VEHICLE_IMAGES = {
   tram: { src: '/vehicle-icons/zet-tram.png', width: 78, height: 24 },
   bus: { src: '/vehicle-icons/zet-bus.png', width: 62, height: 16 },
 } as const;
-const LABEL_HEIGHT = 18;
 const LABEL_GAP = 2;
+
+// Što je karta udaljenija, vozila su manja da se ne gomilaju (zoom 15 = osnovna veličina)
+function vehicleScale(zoom: number) {
+  if (zoom <= 11) return 0.4;
+  if (zoom === 12) return 0.5;
+  if (zoom === 13) return 0.6;
+  if (zoom === 14) return 0.8;
+  if (zoom === 15) return 1;
+  return 1.15;
+}
 
 function escapeHtml(value: string) {
   return value.replace(/[&<>"']/g, (char) => (
@@ -21,31 +30,36 @@ function escapeHtml(value: string) {
 
 const vehicleIconCache = new Map<string, L.DivIcon>();
 
-function vehicleIcon(type: Vehicle['type'], line: string, rare = false, bearing: number | null = null) {
+function vehicleIcon(type: Vehicle['type'], line: string, rare = false, bearing: number | null = null, scale = 1) {
   const image = type === 'tram' || type === 'bus' ? VEHICLE_IMAGES[type] : null;
   // Slika se zrcali i nagiba prema smjeru vožnje; broj linije ostaje uvijek uspravan
   const { flip, rotation } = image ? vehicleImagePose(bearing) : { flip: false, rotation: 0 };
-  const key = `${type}|${line}|${rare ? 1 : 0}|${flip ? 'L' : 'R'}${rotation}`;
+  const key = `${type}|${line}|${rare ? 1 : 0}|${flip ? 'L' : 'R'}${rotation}|${scale}`;
   const cached = vehicleIconCache.get(key);
   if (cached) return cached;
 
   // Za nepoznat tip vozila ostaje krug s upitnikom, ali broj linije je i dalje vidljiv
-  const width = image ? image.width : 28;
-  const height = image ? image.height : 28;
+  const width = Math.round((image ? image.width : 28) * (image ? scale : Math.max(scale, 0.7)));
+  const height = Math.round((image ? image.height : 28) * (image ? scale : Math.max(scale, 0.7)));
+  // Pri maloj veličini oznaka linije je sitnija, ali ostaje čitljiva
+  const small = scale < 0.7;
+  const labelHeight = small ? 14 : 18;
   const rad = (rotation * Math.PI) / 180;
   // Pola visine rotirane slike: oznaka linije ide ispod nje, pa se slike ne preklapaju
   const extent = (Math.abs(Math.sin(rad)) * width + Math.abs(Math.cos(rad)) * height) / 2;
-  const boxWidth = Math.max(width, 44);
+  const boxWidth = Math.max(width, small ? 30 : 44);
   const labelTop = Math.round(height / 2 + extent + LABEL_GAP);
   const transform = `rotate(${rotation}deg)${flip ? ' scaleX(-1)' : ''}`;
+  // Veličina je i inline u CSS-u: Tailwind/Leaflet stilovi inače mogu prikazati sliku u punoj veličini
   const body = image
-    ? `<img class="vehicle-marker-img" src="${image.src}" width="${image.width}" height="${image.height}" alt="" draggable="false" style="left:${(boxWidth - width) / 2}px;transform:${transform}" />`
-    : '<div class="vehicle-marker-unknown">?</div>';
+    ? `<img class="vehicle-marker-img" src="${image.src}" alt="" draggable="false" style="width:${width}px;height:${height}px;max-width:none;left:${(boxWidth - width) / 2}px;transform:${transform}" />`
+    : `<div class="vehicle-marker-unknown" style="width:${width}px;height:${height}px;left:${(boxWidth - width) / 2}px">?</div>`;
+  const labelStyle = `top:${labelTop}px;height:${labelHeight}px;line-height:${labelHeight - 3}px;font-size:${small ? 10 : 12}px;min-width:${small ? 18 : 24}px;padding:0 ${small ? 4 : 6}px`;
 
   const icon = L.divIcon({
     className: `vehicle-marker${rare ? ' rare-marker' : ''}`,
-    html: `${body}<div class="vehicle-marker-line" style="top:${labelTop}px">${escapeHtml(line)}</div>`,
-    iconSize: [boxWidth, labelTop + LABEL_HEIGHT],
+    html: `${body}<div class="vehicle-marker-line" style="${labelStyle}">${escapeHtml(line)}</div>`,
+    iconSize: [boxWidth, labelTop + labelHeight],
     // Sidro je u sredini slike vozila, tako da je točka na karti točno ispod vozila
     iconAnchor: [boxWidth / 2, height / 2],
   });
@@ -78,6 +92,11 @@ function MapController({ center, zoom }: { center: [number, number]; zoom: numbe
   return null;
 }
 
+function ZoomWatcher({ onZoom }: { onZoom: (zoom: number) => void }) {
+  const map = useMapEvents({ zoomend: () => onZoom(map.getZoom()) });
+  return null;
+}
+
 export default function MapView({
   vehicles,
   stops,
@@ -92,6 +111,8 @@ export default function MapView({
   onVehicleClick,
   onStopClick,
 }: MapViewProps) {
+  const [mapZoom, setMapZoom] = useState(zoom);
+  const scale = vehicleScale(mapZoom);
   const headings = useRef(new HeadingTracker());
   useMemo(() => headings.current.update(vehicles), [vehicles]);
 
@@ -105,6 +126,7 @@ export default function MapView({
     >
       <ZoomControl zoomInTitle={t("Povećaj kartu")} zoomOutTitle={t("Smanji kartu")} />
       <MapController center={center} zoom={zoom} />
+      <ZoomWatcher onZoom={setMapZoom} />
       <TileLayer
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
@@ -192,7 +214,7 @@ export default function MapView({
         <Marker
           key={vehicle.id}
           position={[vehicle.lat, vehicle.lon]}
-          icon={vehicleIcon(vehicle.type, String(vehicle.line ?? ''), vehicle.rare, headings.current.get(vehicle.id))}
+          icon={vehicleIcon(vehicle.type, String(vehicle.line ?? ''), vehicle.rare, headings.current.get(vehicle.id), scale)}
           title={`${vehicle.type === 'tram' ? t("Tramvaj") : vehicle.type === 'bus' ? t("Autobus") : t("Vozilo")} linije ${vehicle.line}, smjer ${vehicle.direction}`}
           alt={`${vehicle.type === 'tram' ? t("Tramvaj") : vehicle.type === 'bus' ? t("Autobus") : t("Vozilo")} linije ${vehicle.line}`}
           eventHandlers={{
