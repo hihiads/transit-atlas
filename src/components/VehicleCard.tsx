@@ -11,9 +11,11 @@ interface VehicleCardProps {
   onClose: () => void;
   onViewProfile: () => void;
   onRequireLogin?: () => void;
+  isFavoriteLine?: boolean;
+  onToggleFavoriteLine?: () => void;
 }
 
-export default function VehicleCard({ vehicle, onClose, onViewProfile, onRequireLogin }: VehicleCardProps) {
+export default function VehicleCard({ vehicle, onClose, onViewProfile, onRequireLogin, isFavoriteLine = false, onToggleFavoriteLine }: VehicleCardProps) {
   const { user } = useAuth();
   const [showReport, setShowReport] = useState(false);
   const [reason, setReason] = useState<'breakdown' | 'delay'>('breakdown');
@@ -55,6 +57,19 @@ export default function VehicleCard({ vehicle, onClose, onViewProfile, onRequire
             <div className="text-lg font-bold leading-tight text-primary md:text-2xl">{t("Linija") + " "}{vehicle.line}</div>
             <p className="mt-0.5 text-sm font-medium leading-snug text-slate-700">{vehicle.direction}</p>
           </div>
+          <div className="flex shrink-0 items-center gap-1">
+          {onToggleFavoriteLine && vehicle.line && (
+            <button
+              type="button"
+              onClick={onToggleFavoriteLine}
+              aria-pressed={isFavoriteLine}
+              aria-label={isFavoriteLine ? t("Ukloni iz omiljenih") : t("Dodaj u omiljene")}
+              title={isFavoriteLine ? t("Ukloni iz omiljenih") : t("Dodaj u omiljene")}
+              className={`grid size-10 place-items-center rounded-lg ${isFavoriteLine ? 'bg-amber-400 text-black' : 'text-gray-600 hover:bg-slate-100'}`}
+            >
+              <svg className="size-6" viewBox="0 0 24 24" fill={isFavoriteLine ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.8 6.8 19.6l1-5.8L3.5 9.7l5.9-.8L12 3.5z" /></svg>
+            </button>
+          )}
           <button
             onClick={onClose}
             aria-label={t("Zatvori")}
@@ -64,6 +79,7 @@ export default function VehicleCard({ vehicle, onClose, onViewProfile, onRequire
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
             </svg>
           </button>
+          </div>
         </div>
 
         <div className="space-y-2 md:space-y-3">

@@ -26,6 +26,8 @@ export interface Vehicle {
   rare?: boolean;
   /** Smjer kretanja u stupnjevima (0 = sjever, 90 = istok), ako ga feed šalje */
   bearing?: number | null;
+  /** GTFS shape_id trase kojom vozilo vozi; služi za određivanje smjera */
+  shapeId?: string | null;
   modelSource?: string;
   lowFloor?: boolean;
   currentStopSequence?: number | null;

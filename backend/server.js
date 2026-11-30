@@ -590,6 +590,7 @@ async function fetchRealtimeVehiclesFromZet() {
           bearing: Object.hasOwn(pos, 'bearing') && Number.isFinite(Number(pos.bearing)) ? ((Number(pos.bearing) % 360) + 360) % 360 : null,
           tripId: vehicle.trip?.tripId || null,
           routeId: vehicle.trip?.routeId || null,
+          shapeId: trip?.shape_id ? String(trip.shape_id) : null,
           source: 'realtime'
         });
       }

@@ -1,0 +1,70 @@
+import { memo, useEffect, useMemo, useRef } from 'react';
+import { Marker, Popup } from 'react-leaflet';
+import L from 'leaflet';
+import { relativeUpdateTime, t } from '../services/i18n';
+import { moveMarker, stopMarker } from '../services/markerMotion';
+import { Vehicle } from '../types';
+import { applyVehiclePose, vehicleIcon } from './vehicleIcon';
+
+interface VehicleMarkerProps {
+  vehicle: Vehicle;
+  scale: number;
+  bearing: number | null;
+  onClick: (vehicle: Vehicle) => void;
+}
+
+function VehicleMarker({ vehicle, scale, bearing, onClick }: VehicleMarkerProps) {
+  const markerRef = useRef<L.Marker>(null);
+  // Pozicija koju Marker dobiva ostaje ista; dalje je glatko pomičemo sami (markerMotion)
+  const initialPosition = useRef<[number, number]>([vehicle.lat, vehicle.lon]);
+  const icon = useMemo(
+    () => vehicleIcon(vehicle.type, String(vehicle.line ?? ''), vehicle.rare, scale),
+    [vehicle.type, vehicle.line, vehicle.rare, scale]
+  );
+
+  useEffect(() => {
+    if (markerRef.current) moveMarker(markerRef.current, L.latLng(vehicle.lat, vehicle.lon));
+  }, [vehicle.lat, vehicle.lon]);
+
+  useEffect(() => () => { if (markerRef.current) stopMarker(markerRef.current); }, []);
+
+  useEffect(() => {
+    const element = markerRef.current?.getElement();
+    if (!element) return;
+    applyVehiclePose(element, vehicle.type, scale, bearing);
+    // Animacija smjera uključuje se tek nakon prvog postavljanja, da se nova ikona ne "vrti" od nule
+    const frame = requestAnimationFrame(() => element.classList.add('vehicle-marker-ready'));
+    return () => cancelAnimationFrame(frame);
+  }, [icon, bearing, scale, vehicle.type]);
+
+  const typeLabel = vehicle.type === 'tram' ? t("Tramvaj") : vehicle.type === 'bus' ? t("Autobus") : t("Vozilo");
+
+  return (
+    <Marker
+      ref={markerRef}
+      position={initialPosition.current}
+      icon={icon}
+      title={`${typeLabel} linije ${vehicle.line}, smjer ${vehicle.direction}`}
+      alt={`${typeLabel} linije ${vehicle.line}`}
+      eventHandlers={{ click: () => onClick(vehicle) }}
+    >
+      <Popup>
+        <div className="p-2">
+          <div className="font-bold text-lg">{t("Linija") + " "}{vehicle.line}</div>
+          <div className="text-xs font-medium text-gray-500">{vehicle.type === 'tram' ? t("Tramvaj") : vehicle.type === 'bus' ? t("Autobus") : t("Tip vozila nije dostupan")}</div>
+          <div className="text-sm text-gray-600">{vehicle.direction}</div>
+          {vehicle.rare && <div className="font-semibold text-amber-800">{t("Rijetko vozilo")}</div>}
+          {vehicle.garageNumber && (
+            <div className="text-xs text-gray-500 mt-1">{t("Vozilo:") + " "}{vehicle.garageNumber}
+            </div>
+          )}
+          <div className="text-xs text-gray-600 mt-1">
+            {relativeUpdateTime(vehicle.lastUpdate)}
+          </div>
+        </div>
+      </Popup>
+    </Marker>
+  );
+}
+
+export default memo(VehicleMarker);

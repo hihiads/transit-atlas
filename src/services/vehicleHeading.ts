@@ -1,10 +1,13 @@
-import { Vehicle } from '../types';
+import { TransitShape, Vehicle } from '../types';
 
 // Vozilo se mora pomaknuti barem toliko metara da njegov smjer smatramo pouzdanim (GPS šum)
 const MIN_MOVE_METERS = 15;
 const FORGET_AFTER_MS = 10 * 60 * 1000;
 const EARTH_RADIUS = 6371000;
+// Vozilo dalje od trase od toga smatramo izvan trase pa smjer ne uzimamo s nje
+const MAX_SHAPE_DISTANCE_METERS = 80;
 
+const METERS_PER_DEGREE = 111320;
 const toRad = (deg: number) => (deg * Math.PI) / 180;
 const normalize = (deg: number) => ((deg % 360) + 360) % 360;
 
@@ -22,6 +25,33 @@ export function bearingBetween(lat1: number, lon1: number, lat2: number, lon2: n
   return normalize((Math.atan2(y, x) * 180) / Math.PI);
 }
 
+/**
+ * Smjer kretanja vozila na trasi: smjer segmenta trase najbližeg vozilu.
+ * Trasa je zadana u smjeru vožnje, pa to radi i kad vozilo stoji.
+ */
+export function bearingOnShape(coordinates: [number, number][], lat: number, lon: number, maxMeters = MAX_SHAPE_DISTANCE_METERS) {
+  const k = Math.cos(toRad(lat));
+  let bestDistance = Infinity;
+  let bestBearing: number | null = null;
+  for (let i = 1; i < coordinates.length; i++) {
+    const [aLat, aLon] = coordinates[i - 1];
+    const [bLat, bLon] = coordinates[i];
+    // Lokalna ravna aproksimacija u metrima, s ishodištem u vozilu
+    const ax = (aLon - lon) * k * METERS_PER_DEGREE, ay = (aLat - lat) * METERS_PER_DEGREE;
+    const bx = (bLon - lon) * k * METERS_PER_DEGREE, by = (bLat - lat) * METERS_PER_DEGREE;
+    const dx = bx - ax, dy = by - ay;
+    const lengthSquared = dx * dx + dy * dy;
+    if (lengthSquared < 1) continue;
+    const f = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / lengthSquared));
+    const distance = Math.hypot(ax + dx * f, ay + dy * f);
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      bestBearing = bearingBetween(aLat, aLon, bLat, bLon);
+    }
+  }
+  return bestDistance <= maxMeters ? bestBearing : null;
+}
+
 interface Track { lat: number; lon: number; bearing: number | null; seenAt: number; }
 
 /**
@@ -30,18 +60,29 @@ interface Track { lat: number; lon: number; bearing: number | null; seenAt: numb
  */
 export class HeadingTracker {
   private tracks = new Map<string, Track>();
+  private shapes: TransitShape[] | null = null;
+  private shapesById = new Map<string, [number, number][]>();
+
+  setShapes(shapes: TransitShape[]) {
+    if (shapes === this.shapes) return;
+    this.shapes = shapes;
+    this.shapesById = new Map(shapes.map(shape => [shape.id, shape.coordinates]));
+  }
 
   update(vehicles: Vehicle[], now = Date.now()) {
     for (const vehicle of vehicles) {
       const track = this.tracks.get(vehicle.id);
       const feedBearing = typeof vehicle.bearing === 'number' && Number.isFinite(vehicle.bearing) ? normalize(vehicle.bearing) : null;
+      // Prvo smjer iz feeda, zatim smjer trase, a tek onda smjer iz pomaka između dva osvježavanja
+      const shape = vehicle.shapeId ? this.shapesById.get(vehicle.shapeId) : undefined;
+      const knownBearing = feedBearing ?? (shape ? bearingOnShape(shape, vehicle.lat, vehicle.lon) : null);
       if (!track) {
-        this.tracks.set(vehicle.id, { lat: vehicle.lat, lon: vehicle.lon, bearing: feedBearing, seenAt: now });
+        this.tracks.set(vehicle.id, { lat: vehicle.lat, lon: vehicle.lon, bearing: knownBearing, seenAt: now });
         continue;
       }
       track.seenAt = now;
-      if (feedBearing !== null) {
-        track.bearing = feedBearing;
+      if (knownBearing !== null) {
+        track.bearing = knownBearing;
         track.lat = vehicle.lat;
         track.lon = vehicle.lon;
       } else if (distanceMeters(track.lat, track.lon, vehicle.lat, vehicle.lon) >= MIN_MOVE_METERS) {

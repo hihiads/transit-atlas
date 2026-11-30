@@ -23,6 +23,7 @@ import InstallAppButton from './components/InstallAppButton';
 import InstallAppPrompt from './components/InstallAppPrompt';
 import TransitLoadingAnimation from './components/TransitLoadingAnimation';
 import { reportActivity } from './services/activity';
+import { useFavorites } from './services/favorites';
 
 function App() {
   const { user } = useAuth();
@@ -65,6 +66,8 @@ function App() {
 
   const [selectedType, setSelectedType] = useState<'all' | 'bus' | 'tram'>('all');
   const [selectedLine, setSelectedLine] = useState<string>('');
+  const { favorites, toggleLine: toggleFavoriteLine, toggleStop: toggleFavoriteStop } = useFavorites();
+  const [onlyFavorites, setOnlyFavorites] = useState(() => localStorage.getItem('transit-only-favorites') === '1');
 
   useEffect(() => {
     const checkTrackedDepartures = () => {
@@ -293,8 +296,13 @@ function App() {
       filtered = filtered.filter(v => v.line === selectedLine);
     }
 
+    // "Samo omiljene" djeluje tek kad postoji bar jedna omiljena linija
+    if (onlyFavorites && favorites.lines.length > 0) {
+      filtered = filtered.filter(v => favorites.lines.includes(v.line));
+    }
+
     setFilteredVehicles(filtered);
-  }, [vehicles, selectedType, selectedLine]);
+  }, [vehicles, selectedType, selectedLine, onlyFavorites, favorites.lines]);
 
   const selectedTripId = selectedVehicle?.tripId ?? null;
   useEffect(() => {
@@ -331,6 +339,26 @@ function App() {
           .map(route => route.id)
       ]
     : [];
+
+  function openFavoriteStop(stop: Stop) {
+    setSelectedVehicle(null);
+    setNearestDistance(null);
+    setSelectedStop(stop);
+    setMapCenter([stop.lat, stop.lon]);
+    setMapZoom(16);
+  }
+
+  const filterPanelProps = {
+    vehicles, routes, selectedType, selectedLine,
+    onTypeChange: (type: 'all' | 'bus' | 'tram') => { setSelectedType(type); setSelectedLine(''); },
+    onLineChange: setSelectedLine,
+    favoriteLines: favorites.lines,
+    favoriteStops: favorites.stops,
+    onlyFavorites,
+    onOnlyFavoritesChange: (value: boolean) => { setOnlyFavorites(value); localStorage.setItem('transit-only-favorites', value ? '1' : '0'); },
+    onToggleFavoriteLine: toggleFavoriteLine,
+    onFavoriteStopSelect: openFavoriteStop,
+  };
 
   if (!selectedCity) {
     return (
@@ -402,11 +430,11 @@ function App() {
           if (['Enter', ' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', '+', '-', '=', 'Escape'].includes(event.key)) reportActivity(event.nativeEvent);
         }}>
         <aside className="hidden w-80 shrink-0 overflow-y-auto border-r border-slate-200/80 bg-[#f3f7f6] p-4 lg:w-[352px] lg:p-5 md:block">
-          <FilterPanel vehicles={vehicles} routes={routes} selectedType={selectedType} selectedLine={selectedLine} onTypeChange={(type) => { setSelectedType(type); setSelectedLine(''); }} onLineChange={setSelectedLine} />
+          <FilterPanel {...filterPanelProps} />
         </aside>
         <div className="relative min-h-0 flex-1">
           <div className="absolute left-14 right-3 top-2 z-[999] md:hidden">
-            <FilterPanel compact vehicles={vehicles} routes={routes} selectedType={selectedType} selectedLine={selectedLine} onTypeChange={(type) => { setSelectedType(type); setSelectedLine(''); }} onLineChange={setSelectedLine} />
+            <FilterPanel compact {...filterPanelProps} />
           </div>
         {selectedCity.status === 'active' ? <MapView vehicles={filteredVehicles} stops={showStops ? stops : []} shapes={shapes} center={mapCenter} zoom={mapZoom} userLocation={userLocation} showStops={showStops} selectedRouteIds={showSelectedRoute ? selectedRouteIds : []} routeStops={showSelectedRoute ? tripStops : []} darkMode={darkMode} onVehicleClick={setSelectedVehicle} onStopClick={(stop) => { setNearestDistance(null); setSelectedStop(stop); }} /> : <div className="flex h-full w-full items-center justify-center bg-gray-100"><div className="max-w-md p-8 text-center"><div className="mb-2 text-2xl font-bold text-gray-800">{selectedCity.name}</div><div className="mb-4 text-gray-600">{t("Podaci uživo trenutno nisu dostupni za ovaj grad.")}</div><div className="text-sm text-gray-500">{t("Uskoro ćemo dodati podršku za više gradova.")}</div></div></div>}
         </div>
@@ -416,6 +444,8 @@ function App() {
           key={`${selectedVehicle.id}:${selectedVehicle.tripId ?? ''}`}
           vehicle={vehicles.find(vehicle => vehicle.id === selectedVehicle.id && vehicle.tripId === selectedVehicle.tripId) ?? selectedVehicle}
           onRequireLogin={authStatus.loginEnabled ? () => setShowAuthModal(true) : undefined}
+          isFavoriteLine={favorites.lines.includes(selectedVehicle.line)}
+          onToggleFavoriteLine={() => toggleFavoriteLine(selectedVehicle.line)}
           onClose={() => setSelectedVehicle(null)}
           onViewProfile={() => {
             setProfileVehicle(selectedVehicle);
@@ -438,14 +468,26 @@ function App() {
                   <div className="text-sm text-gray-500">{t("Kod:") + " "}{selectedStop.code}</div>
                 )}
               </div>
+              <div className="flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                onClick={() => toggleFavoriteStop(selectedStop)}
+                aria-pressed={favorites.stops.some(stop => stop.id === selectedStop.id)}
+                aria-label={favorites.stops.some(stop => stop.id === selectedStop.id) ? t("Ukloni iz omiljenih") : t("Dodaj u omiljene")}
+                className={`grid size-10 place-items-center rounded-lg ${favorites.stops.some(stop => stop.id === selectedStop.id) ? 'bg-amber-400 text-black' : 'text-gray-600 hover:bg-slate-100'}`}
+              >
+                <svg className="size-6" viewBox="0 0 24 24" fill={favorites.stops.some(stop => stop.id === selectedStop.id) ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.8 6.8 19.6l1-5.8L3.5 9.7l5.9-.8L12 3.5z" /></svg>
+              </button>
               <button
                 onClick={() => setSelectedStop(null)}
-                className="text-gray-600 hover:text-gray-600 transition-colors"
+                aria-label={t("Zatvori")}
+                className="grid size-10 place-items-center rounded-lg text-gray-600 transition-colors hover:bg-slate-100"
               >
                 <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
                 </svg>
               </button>
+              </div>
             </div>
             <button
               onClick={event => {

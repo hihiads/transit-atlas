@@ -1,14 +1,100 @@
+import { useState } from 'react';
 import { t } from '../services/i18n';
-import { Route, Vehicle } from '../types';
+import { Route, Stop, Vehicle } from '../types';
+
+type VehicleType = 'all' | 'bus' | 'tram';
 
 interface FilterPanelProps {
   vehicles: Vehicle[];
   routes: Route[];
-  selectedType: 'all' | 'bus' | 'tram';
+  selectedType: VehicleType;
   selectedLine: string;
-  onTypeChange: (type: 'all' | 'bus' | 'tram') => void;
+  onTypeChange: (type: VehicleType) => void;
   onLineChange: (line: string) => void;
+  favoriteLines: string[];
+  favoriteStops: Stop[];
+  onlyFavorites: boolean;
+  onOnlyFavoritesChange: (value: boolean) => void;
+  onToggleFavoriteLine: (line: string) => void;
+  onFavoriteStopSelect: (stop: Stop) => void;
   compact?: boolean;
+}
+
+const chipBase = 'rounded-lg px-2.5 py-1.5 text-sm font-semibold transition-colors';
+const chipOff = 'bg-gray-100 text-slate-800 hover:bg-slate-200';
+const chipOn = 'bg-teal-600 text-white shadow-sm';
+
+function StarIcon({ filled }: { filled: boolean }) {
+  return (
+    <svg className="size-5" viewBox="0 0 24 24" fill={filled ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.8 6.8 19.6l1-5.8L3.5 9.7l5.9-.8L12 3.5z" />
+    </svg>
+  );
+}
+
+interface LinePickerProps {
+  lines: string[];
+  selectedLine: string;
+  favoriteLines: string[];
+  favoriteStops: Stop[];
+  onLineChange: (line: string) => void;
+  onToggleFavoriteLine: (line: string) => void;
+  onFavoriteStopSelect: (stop: Stop) => void;
+  maxHeightClass: string;
+}
+
+function LinePicker({ lines, selectedLine, favoriteLines, favoriteStops, onLineChange, onToggleFavoriteLine, onFavoriteStopSelect, maxHeightClass }: LinePickerProps) {
+  const selectedIsFavorite = favoriteLines.includes(selectedLine);
+  const sectionLabel = 'mb-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-500';
+  return (
+    <div className={`${maxHeightClass} space-y-3 overflow-y-auto overscroll-contain`}>
+      {selectedLine && (
+        <div className="flex items-center gap-2">
+          <span className="min-w-0 flex-1 truncate text-sm font-bold text-slate-900">{t("Linija") + " "}{selectedLine}</span>
+          <button type="button" onClick={() => onToggleFavoriteLine(selectedLine)} aria-pressed={selectedIsFavorite}
+            className={`inline-flex min-h-9 items-center gap-1 ${chipBase} ${selectedIsFavorite ? 'bg-amber-400 text-black' : chipOff}`}>
+            <StarIcon filled={selectedIsFavorite} />{selectedIsFavorite ? t("Omiljena") : t("Dodaj u omiljene")}
+          </button>
+          <button type="button" onClick={() => onLineChange('')} className={`min-h-9 ${chipBase} ${chipOff}`}>{t("Očisti")}</button>
+        </div>
+      )}
+
+      {favoriteStops.length > 0 && (
+        <div>
+          <p className={sectionLabel}>{t("Omiljene stanice")}</p>
+          <div className="flex flex-wrap gap-1.5">
+            {favoriteStops.map(stop => (
+              <button key={stop.id} type="button" onClick={() => onFavoriteStopSelect(stop)} className={`max-w-full truncate ${chipBase} ${chipOff}`}>{stop.name}</button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {favoriteLines.length > 0 ? (
+        <div>
+          <p className={sectionLabel}>{t("Omiljene linije")}</p>
+          <div className="flex flex-wrap gap-1.5">
+            {favoriteLines.map(line => (
+              <button key={line} type="button" onClick={() => onLineChange(line === selectedLine ? '' : line)} aria-pressed={line === selectedLine}
+                className={`min-w-11 ${chipBase} ${line === selectedLine ? chipOn : 'bg-amber-200 text-black hover:bg-amber-300'}`}>{line}</button>
+            ))}
+          </div>
+        </div>
+      ) : favoriteStops.length === 0 && (
+        <p className="text-xs leading-snug text-slate-600">{t("Odaberi liniju ili stanicu i označi je zvjezdicom da je brzo pronađeš.")}</p>
+      )}
+
+      <div>
+        <p className={sectionLabel}>{t("Sve linije")}</p>
+        <div className="flex flex-wrap gap-1.5">
+          {lines.map(line => (
+            <button key={line} type="button" onClick={() => onLineChange(line === selectedLine ? '' : line)} aria-pressed={line === selectedLine}
+              className={`min-w-11 ${chipBase} ${line === selectedLine ? chipOn : chipOff}`}>{line}</button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
 }
 
 export default function FilterPanel({
@@ -18,8 +104,15 @@ export default function FilterPanel({
   selectedLine,
   onTypeChange,
   onLineChange,
+  favoriteLines,
+  favoriteStops,
+  onlyFavorites,
+  onOnlyFavoritesChange,
+  onToggleFavoriteLine,
+  onFavoriteStopSelect,
   compact = false
 }: FilterPanelProps) {
+  const [pickerOpen, setPickerOpen] = useState(false);
   const routeLines = routes
     .filter(route => selectedType === 'all' || route.type === selectedType)
     .map(route => route.shortName);
@@ -33,28 +126,54 @@ export default function FilterPanel({
     return a.localeCompare(b);
   });
 
+  const typeOptions: { value: VehicleType; label: string }[] = [
+    { value: 'all', label: t("Sve") },
+    { value: 'tram', label: t("Tramvaji") },
+    { value: 'bus', label: t("Autobusi") },
+  ];
+  // Na uskom ekranu stanu samo kratke oznake
+  const compactTypeOptions: { value: VehicleType; label: string }[] = [
+    { value: 'all', label: t("Sve") },
+    { value: 'tram', label: t("Tramvaj") },
+    { value: 'bus', label: t("Autobus") },
+  ];
+  const favoritesActive = onlyFavorites && favoriteLines.length > 0;
+  const pickerProps = { lines, selectedLine, favoriteLines, favoriteStops, onToggleFavoriteLine, onFavoriteStopSelect };
+
+  // Zvjezdica: uključuje prikaz samo omiljenih linija; bez omiljenih otvara popis s uputom
+  function toggleFavorites() {
+    if (favoriteLines.length === 0) { setPickerOpen(open => !open); return; }
+    onOnlyFavoritesChange(!onlyFavorites);
+  }
+
   if (compact) {
     return (
-      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] gap-2 rounded-2xl border border-white/70 bg-white/95 p-2 shadow-[0_8px_30px_rgba(22,45,58,0.14)] backdrop-blur">
-        <select
-          aria-label={t("Vrsta vozila")}
-          value={selectedType}
-          onChange={(event) => onTypeChange(event.target.value as 'all' | 'bus' | 'tram')}
-          className="min-w-0 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2.5 text-xs font-medium text-slate-800 outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-100 sm:text-sm"
-        >
-          <option value="all">{t("Sva vozila")}</option>
-          <option value="bus">{t("Autobusi")}</option>
-          <option value="tram">{t("Tramvaji")}</option>
-        </select>
-        <select
-          aria-label={t("Filtriraj po liniji")}
-          value={selectedLine}
-          onChange={(event) => onLineChange(event.target.value)}
-          className="min-w-0 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2.5 text-xs font-medium text-slate-800 outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-100 sm:text-sm"
-        >
-          <option value="">{t("Sve linije")}</option>
-          {lines.map(line => <option key={line} value={line}>{t("Linija") + " "}{line}</option>)}
-        </select>
+      <div className="rounded-2xl border border-white/70 bg-white p-2 shadow-[0_8px_30px_rgba(22,45,58,0.14)] backdrop-blur">
+        <div className="flex items-center gap-1.5">
+          <div role="group" aria-label={t("Vrsta vozila")} className="flex min-w-0 flex-1 gap-1">
+            {compactTypeOptions.map(option => (
+              <button key={option.value} type="button" aria-pressed={selectedType === option.value}
+                onClick={() => onTypeChange(option.value)}
+                className={`min-h-10 min-w-0 flex-auto rounded-xl px-2 text-xs font-semibold transition-colors ${selectedType === option.value ? chipOn : chipOff}`}>{option.label}</button>
+            ))}
+          </div>
+          <button type="button" onClick={toggleFavorites} aria-pressed={favoritesActive}
+            aria-label={t("Samo omiljene linije")} title={t("Samo omiljene linije")}
+            className={`grid size-10 shrink-0 place-items-center rounded-xl transition-colors ${favoritesActive ? 'bg-amber-400 text-black' : chipOff}`}>
+            <StarIcon filled={favoritesActive} />
+          </button>
+          <button type="button" onClick={() => setPickerOpen(open => !open)} aria-expanded={pickerOpen}
+            className={`min-h-10 shrink-0 rounded-xl px-2 text-xs font-semibold transition-colors ${selectedLine ? chipOn : chipOff}`}>
+            {selectedLine ? `${t("Linija")} ${selectedLine}` : t("Linije")} {pickerOpen ? '▴' : '▾'}
+          </button>
+        </div>
+        {pickerOpen && (
+          <div className="mt-2 border-t border-slate-200 pt-2">
+            <LinePicker {...pickerProps} maxHeightClass="max-h-[42dvh]"
+              onLineChange={line => { onLineChange(line); setPickerOpen(false); }}
+              onFavoriteStopSelect={stop => { onFavoriteStopSelect(stop); setPickerOpen(false); }} />
+          </div>
+        )}
       </div>
     );
   }
@@ -70,46 +189,22 @@ export default function FilterPanel({
         <div>
           <label className="mb-2 block text-xs font-semibold uppercase tracking-wide text-slate-500">{t("Vrsta prijevoza")}</label>
           <div className="flex gap-2">
-            <button
-              onClick={() => onTypeChange('all')}
-              className={`flex-1 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
-                selectedType === 'all'
-                  ? 'bg-[#102638] text-white shadow-sm'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-              }`}
-            >{t("Sve")}</button>
-            <button
-              onClick={() => onTypeChange('bus')}
-              className={`flex-1 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
-                selectedType === 'bus'
-                  ? 'bg-sky-600 text-white shadow-sm'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-              }`}
-            >{t("Autobus")}</button>
-            <button
-              onClick={() => onTypeChange('tram')}
-              className={`flex-1 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
-                selectedType === 'tram'
-                  ? 'bg-rose-600 text-white shadow-sm'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-              }`}
-            >{t("Tramvaj")}</button>
+            {typeOptions.map(option => (
+              <button key={option.value} type="button" aria-pressed={selectedType === option.value}
+                onClick={() => onTypeChange(option.value)}
+                className={`flex-1 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${selectedType === option.value ? chipOn : chipOff}`}>{option.label}</button>
+            ))}
+            <button type="button" onClick={toggleFavorites} aria-pressed={favoritesActive}
+              aria-label={t("Samo omiljene linije")} title={t("Samo omiljene linije")}
+              className={`grid size-10 shrink-0 place-items-center rounded-lg transition-colors ${favoritesActive ? 'bg-amber-400 text-black' : chipOff}`}>
+              <StarIcon filled={favoritesActive} />
+            </button>
           </div>
         </div>
 
         <div>
-            <label className="mb-2 block text-xs font-semibold uppercase tracking-wide text-slate-500">{t("Linija")}</label>
-          <select
-            value={selectedLine}
-            onChange={(e) => onLineChange(e.target.value)}
-            className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-800 outline-none transition focus:border-teal-500 focus:bg-white focus:ring-2 focus:ring-teal-100"
-          >
-            <option value="">{t("Sve linije")}</option>
-            {lines.map(line => (
-              <option key={line} value={line}>{t("Linija") + " "}{line}
-              </option>
-            ))}
-          </select>
+          <label className="mb-2 block text-xs font-semibold uppercase tracking-wide text-slate-500">{t("Linija")}</label>
+          <LinePicker {...pickerProps} maxHeightClass="max-h-[46dvh]" onLineChange={onLineChange} />
         </div>
       </div>
     </div>
