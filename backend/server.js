@@ -15,6 +15,7 @@ import { parse as parseStream } from 'csv-parse';
 import authRoutes from './routes/auth.js';
 import adminRoutes from './routes/admin.js';
 import { zetVehicleId } from './services/zetFleet.js';
+import { servedStopIds as computeServedStopIds } from './services/servedStops.js';
 import { getBusFleetEntry } from './services/busRegistrations.js';
 import { readVehicleNotices, recordVehicleReport, validateVehicleReport } from './services/vehicleReports.js';
 import User from './models/User.js';
@@ -760,31 +761,13 @@ app.get('/api/cities', (req, res) => {
 });
 
 const servedStopsCache = new WeakMap();
-// Stops that have at least one scheduled departure on a service that is still valid today or later.
+// Stajališta s barem jednim polaskom u voznom redu u idućih 14 dana; ostala se ne prikazuju.
 function servedStopIds(data) {
   const today = zagrebDateParts(new Date());
   const todayKey = `${today.year}${String(today.month).padStart(2, '0')}${String(today.day).padStart(2, '0')}`;
   const cached = servedStopsCache.get(data.stops);
   if (cached?.todayKey === todayKey && cached.trips === data.trips) return cached.ids;
-  const liveServices = new Set(data.calendar.filter(row => String(row.end_date) >= todayKey).map(row => String(row.service_id)));
-  for (const row of data.calendarDates) {
-    if (String(row.exception_type) === '1' && String(row.date) >= todayKey) liveServices.add(String(row.service_id));
-  }
-  const ids = new Set();
-  if (data.stopTimesByStop instanceof Map) {
-    for (const [stopId, entries] of data.stopTimesByStop) {
-      for (let index = 0; index < entries.length; index += 3) {
-        const trip = data.trips[entries[index]];
-        if (trip && liveServices.has(String(trip.service_id))) { ids.add(String(stopId)); break; }
-      }
-    }
-  } else {
-    const tripsById = new Map(data.trips.map(trip => [String(trip.trip_id), trip]));
-    for (const row of data.stopTimes) {
-      const trip = tripsById.get(String(row.trip_id));
-      if (trip && liveServices.has(String(trip.service_id))) ids.add(String(row.stop_id));
-    }
-  }
+  const ids = computeServedStopIds(data, today);
   servedStopsCache.set(data.stops, { todayKey, trips: data.trips, ids });
   return ids;
 }
