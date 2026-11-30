@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { api } from '../api';
 import { t } from '../services/i18n';
+import { safeHttpUrl } from '../services/safeUrl';
 import { zetTramModel } from '../services/zetTramModel';
 import type { Vehicle } from '../types';
 
@@ -59,7 +60,7 @@ export default function VehicleIdentifiers({ vehicle, showPhotos = false }: { ve
         </div>}
         {model && <div className="min-w-0">
           <dt className={vehicle.rare ? "text-xs font-semibold text-amber-700" : "text-xs text-slate-600"}>{vehicle.rare ? t("Rijetko vozilo") : t("Model")}</dt>
-          <dd className="break-words">{vehicle.modelSource ? <a href={vehicle.modelSource} target="_blank" rel="noreferrer" className="underline">{model}</a> : model}</dd>
+          <dd className="break-words">{safeHttpUrl(vehicle.modelSource) ? <a href={safeHttpUrl(vehicle.modelSource)} target="_blank" rel="noopener noreferrer" className="underline">{model}</a> : model}</dd>
         </div>}
       </dl>
       {showPhotos && model && <VehiclePhotos key={model} model={model} />}

@@ -17,6 +17,7 @@ import adminRoutes from './routes/admin.js';
 import { zetVehicleId } from './services/zetFleet.js';
 import { servedStopIds as computeServedStopIds } from './services/servedStops.js';
 import { sendStaticJson } from './services/staticJson.js';
+import { buildHzppQuery, hzppReply } from './services/hzppProxy.js';
 import { getBusFleetEntry } from './services/busRegistrations.js';
 import { readVehicleNotices, recordVehicleReport, validateVehicleReport } from './services/vehicleReports.js';
 import User from './models/User.js';
@@ -32,6 +33,7 @@ import { attachUser, requireAuth } from './middleware/auth.js';
 import { activateAuthentication, getAuthenticationSessionMiddleware } from './services/authRuntime.js';
 import { getRuntimeSettings, isAuthenticationEnabled, loadRuntimeSettings, missingAuthenticationEnvironment } from './config/runtimeSettings.js';
 import { getAllowedOrigins, requireTrustedOrigin } from './config/origins.js';
+import { createTrustProxy } from './config/trustProxy.js';
 
 const app = express();
 const PORT = Number(process.env.PORT || 3001);
@@ -54,7 +56,8 @@ if (isAuthenticationEnabled()) {
 if (!isDev) {
   const proxyHops = Number(process.env.TRUST_PROXY_HOPS ?? 1);
   if (!Number.isSafeInteger(proxyHops) || proxyHops < 0) throw new Error('Invalid TRUST_PROXY_HOPS');
-  app.set('trust proxy', proxyHops);
+  // Render je izravno ispred aplikacije, a ispred njega Cloudflare (njegove adrese se preskaču; TRUST_CLOUDFLARE=false to isključuje)
+  app.set('trust proxy', createTrustProxy(proxyHops, { cloudflare: process.env.TRUST_CLOUDFLARE !== 'false' }));
 }
 
 const cspDirectives = {
@@ -62,7 +65,8 @@ const cspDirectives = {
   scriptSrc: ["'self'", "'sha256-HGd77+R4X9wA1al+gI4oP7Q6i0LwiO+DgUCFkEmQxcM='", 'challenges.cloudflare.com', 'accounts.google.com'],
   styleSrc: ["'self'", 'https://accounts.google.com/gsi/style'],
   styleSrcAttr: ["'unsafe-inline'"],
-  imgSrc: ["'self'", 'data:', 'https:', 'blob:'],
+  // Jedini vanjski izvor slika su OpenStreetMap pločice karte; bilo koji drugi HTTPS izvor ne treba
+  imgSrc: ["'self'", 'data:', 'blob:', 'https://tile.openstreetmap.org', 'https://*.tile.openstreetmap.org'],
   connectSrc: ["'self'", 'accounts.google.com', 'challenges.cloudflare.com'],
   frameSrc: ["'self'", 'challenges.cloudflare.com', 'accounts.google.com'],
   fontSrc: ["'self'", 'data:'],
@@ -1212,17 +1216,10 @@ adminRoutes.get('/system/status', asyncRoute(async (req, res) => {
 const frontendDist = join(process.cwd(), 'dist');
 const hzppDist = join(frontendDist, 'hzpp');
 const hzppApiBase = 'https://prodaja.hzpp.hr/hzpp-sales-middleware-web';
-const hzppQueryKeys = ['lang', 'deviceType', 'clientUICOperatorCode', 'from', 'to', 'startTime', 'trainClass', 'benefit', 'countForBenefit', 'transportChanges'];
 async function proxyHzpp(req, res) {
   const endpoint = req.path.endsWith('/stations') ? '/stations' : '/journeys-with-details/busInfo';
-  const query = new URLSearchParams();
-  for (const key of hzppQueryKeys) {
-    const value = req.query[key];
-    if (typeof value === 'string') query.set(key, value);
-  }
-  if (endpoint.includes('busInfo') && (!/^\d+$/.test(query.get('from') || '') || !/^\d+$/.test(query.get('to') || '') || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(query.get('startTime') || ''))) {
-    return res.status(400).json({ error: 'Neispravan zahtjev za polaske.' });
-  }
+  const { query, error } = buildHzppQuery(req.query, endpoint);
+  if (error) return res.status(400).json({ error });
   const searchStarted = endpoint.includes('busInfo') ? Date.now() : 0;
   function recordSearch(error) {
     if (!searchStarted || searchStarted < hzppSearchRequestStarted) return;
@@ -1236,10 +1233,14 @@ async function proxyHzpp(req, res) {
       signal: AbortSignal.timeout(12000)
     });
     const contents = await upstream.text();
-    if (upstream.ok && upstream.headers.get('content-type')?.includes('json')) recordSearch(null);
+    const contentType = upstream.headers.get('content-type');
+    if (upstream.ok && contentType?.includes('json')) recordSearch(null);
     else if (upstream.ok) recordSearch('HŽPP je vratio neispravan odgovor.');
     else if (upstream.status >= 500) recordSearch(`HTTP ${upstream.status}`);
-    res.status(upstream.status).set('content-type', upstream.headers.get('content-type') || 'application/json').send(contents);
+    // Klijentu se prosljeđuje samo JSON; drugi sadržaj (npr. HTML stranica s greškom) ne izlazi s našeg origina
+    const reply = hzppReply(upstream.status, contentType, contents);
+    if (reply.json) return res.status(reply.status).json(reply.json);
+    res.status(reply.status).type('application/json').send(reply.body);
   } catch {
     recordSearch('HŽPP nije odgovorio.');
     res.status(502).json({ error: 'HŽPP trenutačno nije dostupan.' });

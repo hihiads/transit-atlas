@@ -17,6 +17,10 @@ import { isNativeAppOrigin, requireTrustedOrigin } from '../config/origins.js';
 import { asyncRoute, emailActionLimiter, heavyLimiter, oauthCallbackLimiter, oauthChallengeLimiter } from '../middleware/security.js';
 import { deleteUserSessions } from '../services/authRuntime.js';
 import { recordActivity } from '../services/activity.js';
+import { deliverEmail } from '../services/deliverEmail.js';
+
+// U produkciji se email šalje u pozadini da trajanje odgovora ne otkriva postoji li račun; u razvoju se čeka ishod
+const deliver = task => deliverEmail(task, { wait: isDev });
 
 const router = express.Router();
 const googleKeys = createRemoteJWKSet(new URL('https://www.googleapis.com/oauth2/v3/certs'));
@@ -65,13 +69,14 @@ async function requestParentConsent({ email, guardianEmail, passwordHash = null,
     if (error.code === 11000) return { message: registrationMessage };
     throw error;
   }
-  let sent;
-  try {
-    sent = await sendParentalConsentEmail(guardianEmail, token, language);
-  } catch (error) {
-    await PendingRegistration.deleteOne({ email, tokenHash });
-    throw error;
-  }
+  const sent = await deliver(async () => {
+    try {
+      return await sendParentalConsentEmail(guardianEmail, token, language);
+    } catch (error) {
+      await PendingRegistration.deleteOne({ email, tokenHash });
+      throw error;
+    }
+  });
   return {
     message: registrationMessage,
     ...(isDev ? { parentConsentRequired: true, ...(!sent ? { parentConsentToken: token } : {}) } : {})
@@ -252,6 +257,7 @@ router.post('/oauth/:provider',
         req.session.userId = user._id.toString();
         req.session.sessionVersion = user.sessionVersion || 0;
         req.session.googleAuthenticatedAt = googleAuthenticatedAt;
+        req.session.authenticatedAt = googleAuthenticatedAt;
         req.session.save(saveError => {
           if (saveError) return res.status(500).json({ error: 'Prijava nije uspjela.' });
           res.json({ message: 'Prijavljeni ste.', user: { id: user._id, email: user.email, emailVerified: true } });
@@ -309,7 +315,7 @@ router.post('/register',
             $set: { emailVerificationToken: hashToken(token), emailVerificationExpires: new Date(Date.now() + verificationLifetime) }
           });
           if (result.modifiedCount === 1) {
-            const emailSent = await deliverVerification(email, token, emailLanguage(req));
+            const emailSent = await deliver(() => deliverVerification(email, token, emailLanguage(req)));
             if (isDev && !emailSent) {
               return res.status(202).json({ message: registrationMessage, verificationToken: token });
             }
@@ -339,7 +345,7 @@ router.post('/register',
 
       await user.save();
 
-      const emailSent = await deliverVerification(email, verificationToken, emailLanguage(req));
+      const emailSent = await deliver(() => deliverVerification(email, verificationToken, emailLanguage(req)));
       res.status(202).json({
         message: registrationMessage,
         ...(isDev && !emailSent ? { verificationToken } : {})
@@ -399,6 +405,7 @@ router.post('/login',
         if (isNativeAppOrigin(req.get('origin'))) req.session.cookie.sameSite = 'none';
         req.session.userId = user._id.toString();
         req.session.sessionVersion = user.sessionVersion || 0;
+        req.session.authenticatedAt = Date.now();
         req.session.save(saveError => {
           if (saveError) return res.status(500).json({ error: 'Greška pri prijavi' });
           res.json({
@@ -488,7 +495,14 @@ router.post('/parent-consent/preview', requireRegistration, actionToken(), async
 });
 
 // Dohvati trenutnog korisnika
-router.delete('/me', requireAuth, heavyLimiter, async (req, res, next) => {
+// Pogađanje lozinke preko brisanja računa ograničeno je po računu, a ne samo po IP adresi
+const deleteAccountLimiter = rateLimit({
+  windowMs: 15 * 60_000, limit: 5, skipSuccessfulRequests: true, standardHeaders: true, legacyHeaders: false,
+  keyGenerator: req => `delete-account:${req.session.userId}`,
+  message: { error: 'Previše pokušaja. Pokušajte ponovno kasnije.' }
+});
+
+router.delete('/me', requireAuth, deleteAccountLimiter, heavyLimiter, async (req, res, next) => {
   try {
     const user = await User.findById(req.session.userId).select("passwordHash googleSubject");
     if (!user) return res.status(401).json({ error: 'Niste prijavljeni' });
@@ -643,15 +657,17 @@ router.post('/forgot-password',
       }).select('_id');
 
       if (user) {
-        let emailSent;
-        try {
-          emailSent = await sendPasswordResetEmail(email, resetToken, emailLanguage(req));
-        } catch (error) {
-          await User.updateOne({ _id: user._id, passwordResetToken: hashedToken }, {
-            $set: { passwordResetToken: null, passwordResetExpires: null }
-          });
-          throw error;
-        }
+        const language = emailLanguage(req);
+        const emailSent = await deliver(async () => {
+          try {
+            return await sendPasswordResetEmail(email, resetToken, language);
+          } catch (error) {
+            await User.updateOne({ _id: user._id, passwordResetToken: hashedToken }, {
+              $set: { passwordResetToken: null, passwordResetExpires: null }
+            });
+            throw error;
+          }
+        });
         if (isDev && !emailSent) {
           return res.json({ message: 'Lokalni SMTP nije postavljen.', resetToken });
         }

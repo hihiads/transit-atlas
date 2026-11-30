@@ -18,10 +18,21 @@ export function recentZagrebDays(now, count) {
   return Array.from({ length: count }, (_, i) => new Date(today - i * dayMs).toISOString().slice(0, 10));
 }
 
+// Jedan korisnik obično ima cijeli /64, pa se IPv6 adrese broje po prefiksu. Inače bi rotiranje adresa unutar
+// vlastitog /64 stvaralo neograničen broj dokumenata (po jedan na adresu i dan).
+function ipv6Prefix64(address) {
+  const [head, tail = ''] = address.split('::');
+  const first = head ? head.split(':') : [];
+  const last = tail ? tail.split(':') : [];
+  const groups = address.includes('::') ? [...first, ...Array(Math.max(0, 8 - first.length - last.length)).fill('0'), ...last] : first;
+  return `${groups.slice(0, 4).map(group => (parseInt(group, 16) || 0).toString(16)).join(':')}::/64`;
+}
+
 export function dailyIpKey(day, ip, secret) {
   const normalized = isIP(ip) === 6 ? SocketAddress.parse(`[${ip}]:0`)?.address : ip;
-  const address = normalized?.replace(/^::ffff:/, '');
+  let address = normalized?.replace(/^::ffff:/, '');
   if (!isIP(address || '')) return null;
+  if (isIP(address) === 6) address = ipv6Prefix64(address);
   const hash = createHmac('sha256', secret).update(`transitly-activity:${day}:${address}`).digest('hex');
   return `${day}:ip:${hash}`;
 }

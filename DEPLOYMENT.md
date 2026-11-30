@@ -31,6 +31,8 @@ TURNSTILE_SECRET_KEY=<vaš-cloudflare-secret-key>
 APP_ORIGIN=https://vaša-domena.com
 NODE_ENV=production
 TRUST_PROXY_HOPS=1
+# Cloudflare ispred Rendera: njegove adrese se preskaču kako bi se ograničenja brojala po stvarnom klijentu
+TRUST_CLOUDFLARE=true
 
 # Frontend (Vite) - koriste se samo pri build-u
 VITE_API_URL=https://vaša-domena.com
