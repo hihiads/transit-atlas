@@ -4,38 +4,45 @@ import { MapContainer, TileLayer, Marker, Popup, useMap, CircleMarker, Polyline,
 import L from 'leaflet';
 import { Vehicle, Stop, TransitShape } from '../types';
 
-// Ikone za različite tipove vozila
-const busIcon = L.divIcon({
-  className: 'custom-marker',
-  html: `<div class="w-8 h-8 bg-blue-600 rounded-full border-2 border-white shadow-lg flex items-center justify-center">
-    <svg class="w-5 h-5 text-white" fill="currentColor" viewBox="0 0 20 20">
-      <path d="M4 4a2 2 0 00-2 2v6a2 2 0 002 2h12a2 2 0 002-2V6a2 2 0 00-2-2H4zm0 2h12v6H4V6z"/>
-    </svg>
-  </div>`,
-  iconSize: [32, 32],
-  iconAnchor: [16, 16]
-});
+// Ikone vozila: slika ZET-ovog tramvaja/autobusa s brojem linije ispod
+const VEHICLE_IMAGES = {
+  tram: { src: '/vehicle-icons/zet-tram.png', width: 78, height: 24 },
+  bus: { src: '/vehicle-icons/zet-bus.png', width: 62, height: 16 },
+} as const;
+const LABEL_HEIGHT = 18;
+const LABEL_GAP = 2;
 
-const tramIcon = L.divIcon({
-  className: 'custom-marker',
-  html: `<div class="w-8 h-8 bg-red-600 rounded-full border-2 border-white shadow-lg flex items-center justify-center">
-    <svg class="w-5 h-5 text-white" fill="currentColor" viewBox="0 0 20 20">
-      <path d="M3 4a2 2 0 012-2h10a2 2 0 012 2v10a2 2 0 01-2 2H5a2 2 0 01-2-2V4zm3 2v8h8V6H6z"/>
-    </svg>
-  </div>`,
-  iconSize: [32, 32],
-  iconAnchor: [16, 16]
-});
+function escapeHtml(value: string) {
+  return value.replace(/[&<>"']/g, (char) => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char] as string
+  ));
+}
 
-const unknownIcon = L.divIcon({
-  className: 'custom-marker',
-  html: '<div class="w-8 h-8 bg-slate-500 rounded-full border-2 border-white shadow-lg flex items-center justify-center text-white font-bold">?</div>',
-  iconSize: [32, 32],
-  iconAnchor: [16, 16]
-});
+const vehicleIconCache = new Map<string, L.DivIcon>();
 
-const rareBusIcon = L.divIcon({ ...busIcon.options, className: 'custom-marker rare-marker' });
-const rareTramIcon = L.divIcon({ ...tramIcon.options, className: 'custom-marker rare-marker' });
+function vehicleIcon(type: Vehicle['type'], line: string, rare = false) {
+  const key = `${type}|${line}|${rare ? 1 : 0}`;
+  const cached = vehicleIconCache.get(key);
+  if (cached) return cached;
+
+  const image = type === 'tram' || type === 'bus' ? VEHICLE_IMAGES[type] : null;
+  // Za nepoznat tip vozila ostaje krug s upitnikom, ali broj linije je i dalje vidljiv
+  const width = image ? image.width : 28;
+  const height = image ? image.height : 28;
+  const body = image
+    ? `<img class="vehicle-marker-img" src="${image.src}" width="${image.width}" height="${image.height}" alt="" draggable="false" />`
+    : '<div class="vehicle-marker-unknown">?</div>';
+
+  const icon = L.divIcon({
+    className: `vehicle-marker${rare ? ' rare-marker' : ''}`,
+    html: `${body}<div class="vehicle-marker-line">${escapeHtml(line)}</div>`,
+    iconSize: [Math.max(width, 44), height + LABEL_GAP + LABEL_HEIGHT],
+    // Sidro je u sredini slike vozila, tako da je točka na karti točno ispod vozila
+    iconAnchor: [Math.max(width, 44) / 2, height / 2],
+  });
+  vehicleIconCache.set(key, icon);
+  return icon;
+}
 
 interface MapViewProps {
   vehicles: Vehicle[];
@@ -173,7 +180,7 @@ export default function MapView({
         <Marker
           key={vehicle.id}
           position={[vehicle.lat, vehicle.lon]}
-          icon={vehicle.type === 'bus' ? (vehicle.rare ? rareBusIcon : busIcon) : vehicle.type === 'tram' ? (vehicle.rare ? rareTramIcon : tramIcon) : unknownIcon}
+          icon={vehicleIcon(vehicle.type, String(vehicle.line ?? ''), vehicle.rare)}
           title={`${vehicle.type === 'tram' ? t("Tramvaj") : vehicle.type === 'bus' ? t("Autobus") : t("Vozilo")} linije ${vehicle.line}, smjer ${vehicle.direction}`}
           alt={`${vehicle.type === 'tram' ? t("Tramvaj") : vehicle.type === 'bus' ? t("Autobus") : t("Vozilo")} linije ${vehicle.line}`}
           eventHandlers={{
