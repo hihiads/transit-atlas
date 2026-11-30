@@ -70,10 +70,10 @@ html[data-theme='dark'] .leaflet-control-zoom a { background:#17212d !important;
 html[data-theme='dark'] .leaflet-popup-content-wrapper, html[data-theme='dark'] .leaflet-popup-tip { background:#17212d; color:#e2e8f0; }
 
 /* Markeri vozila: slika vozila + broj linije ispod */
-.vehicle-marker { display: flex; flex-direction: column; align-items: center; gap: 2px; background: none; border: 0; }
-.vehicle-marker-img { display: block; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.45)); pointer-events: none; user-select: none; }
-.vehicle-marker-unknown { width: 28px; height: 28px; border-radius: 9999px; background: #64748b; border: 2px solid #fff; color: #fff; font-weight: 700; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35); }
-.vehicle-marker-line { min-width: 24px; height: 18px; padding: 0 6px; border-radius: 9px; background: #0b3d91; color: #fff; border: 1.5px solid #fff; font-size: 12px; font-weight: 800; line-height: 15px; text-align: center; letter-spacing: 0.01em; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45); white-space: nowrap; }
+.vehicle-marker { position: relative; background: none; border: 0; }
+.vehicle-marker-img { position: absolute; top: 0; display: block; transform-origin: center; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.45)); pointer-events: none; user-select: none; }
+.vehicle-marker-unknown { position: absolute; left: 8px; top: 0; width: 28px; height: 28px; border-radius: 9999px; background: #64748b; border: 2px solid #fff; color: #fff; font-weight: 700; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35); }
+.vehicle-marker-line { position: absolute; left: 50%; translate: -50% 0; min-width: 24px; height: 18px; padding: 0 6px; border-radius: 9px; background: #0b3d91; color: #fff; border: 1.5px solid #fff; font-size: 12px; font-weight: 800; line-height: 15px; text-align: center; letter-spacing: 0.01em; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45); white-space: nowrap; }
 .rare-marker .vehicle-marker-img { filter: drop-shadow(0 0 2px #d97706) drop-shadow(0 0 4px #d97706) drop-shadow(0 2px 3px rgba(0, 0, 0, 0.45)); }
 .rare-marker .vehicle-marker-line { background: #d97706; border-color: #fff; }
 .rare-marker .vehicle-marker-unknown { outline: 3px solid #d97706; outline-offset: 2px; }

@@ -587,6 +587,7 @@ async function fetchRealtimeVehiclesFromZet() {
           currentStatus: Object.hasOwn(vehicle, 'currentStatus') ? vehicle.currentStatus : null,
           currentStopId: vehicle.stopId || null,
           speed: pos.speed == null ? null : Number(pos.speed),
+          bearing: Object.hasOwn(pos, 'bearing') && Number.isFinite(Number(pos.bearing)) ? ((Number(pos.bearing) % 360) + 360) % 360 : null,
           tripId: vehicle.trip?.tripId || null,
           routeId: vehicle.trip?.routeId || null,
           source: 'realtime'

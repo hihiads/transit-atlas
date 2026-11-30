@@ -24,6 +24,8 @@ export interface Vehicle {
   registrationNumber?: string | null;
   model?: string;
   rare?: boolean;
+  /** Smjer kretanja u stupnjevima (0 = sjever, 90 = istok), ako ga feed šalje */
+  bearing?: number | null;
   modelSource?: string;
   lowFloor?: boolean;
   currentStopSequence?: number | null;

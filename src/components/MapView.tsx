@@ -1,8 +1,9 @@
 import { relativeUpdateTime, t } from '../services/i18n';
-import { useEffect } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { MapContainer, TileLayer, Marker, Popup, useMap, CircleMarker, Polyline, ZoomControl } from 'react-leaflet';
 import L from 'leaflet';
 import { Vehicle, Stop, TransitShape } from '../types';
+import { HeadingTracker, vehicleImagePose } from '../services/vehicleHeading';
 
 // Ikone vozila: slika ZET-ovog tramvaja/autobusa s brojem linije ispod
 const VEHICLE_IMAGES = {
@@ -20,25 +21,33 @@ function escapeHtml(value: string) {
 
 const vehicleIconCache = new Map<string, L.DivIcon>();
 
-function vehicleIcon(type: Vehicle['type'], line: string, rare = false) {
-  const key = `${type}|${line}|${rare ? 1 : 0}`;
+function vehicleIcon(type: Vehicle['type'], line: string, rare = false, bearing: number | null = null) {
+  const image = type === 'tram' || type === 'bus' ? VEHICLE_IMAGES[type] : null;
+  // Slika se zrcali i nagiba prema smjeru vožnje; broj linije ostaje uvijek uspravan
+  const { flip, rotation } = image ? vehicleImagePose(bearing) : { flip: false, rotation: 0 };
+  const key = `${type}|${line}|${rare ? 1 : 0}|${flip ? 'L' : 'R'}${rotation}`;
   const cached = vehicleIconCache.get(key);
   if (cached) return cached;
 
-  const image = type === 'tram' || type === 'bus' ? VEHICLE_IMAGES[type] : null;
   // Za nepoznat tip vozila ostaje krug s upitnikom, ali broj linije je i dalje vidljiv
   const width = image ? image.width : 28;
   const height = image ? image.height : 28;
+  const rad = (rotation * Math.PI) / 180;
+  // Pola visine rotirane slike: oznaka linije ide ispod nje, pa se slike ne preklapaju
+  const extent = (Math.abs(Math.sin(rad)) * width + Math.abs(Math.cos(rad)) * height) / 2;
+  const boxWidth = Math.max(width, 44);
+  const labelTop = Math.round(height / 2 + extent + LABEL_GAP);
+  const transform = `rotate(${rotation}deg)${flip ? ' scaleX(-1)' : ''}`;
   const body = image
-    ? `<img class="vehicle-marker-img" src="${image.src}" width="${image.width}" height="${image.height}" alt="" draggable="false" />`
+    ? `<img class="vehicle-marker-img" src="${image.src}" width="${image.width}" height="${image.height}" alt="" draggable="false" style="left:${(boxWidth - width) / 2}px;transform:${transform}" />`
     : '<div class="vehicle-marker-unknown">?</div>';
 
   const icon = L.divIcon({
     className: `vehicle-marker${rare ? ' rare-marker' : ''}`,
-    html: `${body}<div class="vehicle-marker-line">${escapeHtml(line)}</div>`,
-    iconSize: [Math.max(width, 44), height + LABEL_GAP + LABEL_HEIGHT],
+    html: `${body}<div class="vehicle-marker-line" style="top:${labelTop}px">${escapeHtml(line)}</div>`,
+    iconSize: [boxWidth, labelTop + LABEL_HEIGHT],
     // Sidro je u sredini slike vozila, tako da je točka na karti točno ispod vozila
-    iconAnchor: [Math.max(width, 44) / 2, height / 2],
+    iconAnchor: [boxWidth / 2, height / 2],
   });
   vehicleIconCache.set(key, icon);
   return icon;
@@ -83,6 +92,9 @@ export default function MapView({
   onVehicleClick,
   onStopClick,
 }: MapViewProps) {
+  const headings = useRef(new HeadingTracker());
+  useMemo(() => headings.current.update(vehicles), [vehicles]);
+
   return (
     <div role="region" aria-label={t("Interaktivna karta javnog prijevoza. Koristite kontrole za zumiranje i pomicanje karte.")} className="h-full w-full">
     <MapContainer
@@ -180,7 +192,7 @@ export default function MapView({
         <Marker
           key={vehicle.id}
           position={[vehicle.lat, vehicle.lon]}
-          icon={vehicleIcon(vehicle.type, String(vehicle.line ?? ''), vehicle.rare)}
+          icon={vehicleIcon(vehicle.type, String(vehicle.line ?? ''), vehicle.rare, headings.current.get(vehicle.id))}
           title={`${vehicle.type === 'tram' ? t("Tramvaj") : vehicle.type === 'bus' ? t("Autobus") : t("Vozilo")} linije ${vehicle.line}, smjer ${vehicle.direction}`}
           alt={`${vehicle.type === 'tram' ? t("Tramvaj") : vehicle.type === 'bus' ? t("Autobus") : t("Vozilo")} linije ${vehicle.line}`}
           eventHandlers={{
