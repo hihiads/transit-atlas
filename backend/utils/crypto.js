@@ -43,6 +43,14 @@ export async function verifyPassword(password, passwordHash) {
   return await verify(passwordHash, pepperedPassword);
 }
 
+export function hashAdminPassword(password) {
+  return hash(password, ARGON2_OPTIONS);
+}
+
+export function verifyAdminPassword(password, passwordHash) {
+  return verify(passwordHash, password);
+}
+
 export function generateToken() {
   return crypto.randomBytes(32).toString('hex');
 }

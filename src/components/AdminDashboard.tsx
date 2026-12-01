@@ -176,16 +176,18 @@ interface RareVehicle {
   previous?: unknown;
 }
 
-export function DashboardRareVehicles({ request }: { request: AdminRequest }) {
-  const path = '/dashboard/rare-vehicles';
-  const panel = usePanel<RareVehicle[]>(request, path, []);
-  const [draft, setDraft] = useState({ id: '', type: 'tram', model: '', garageNumber: '', source: '', rare: true });
-  const [today, setToday] = useState(false);
-  return <AdminSection title="Rijetka vozila i ispravci">
-    <form className="grid gap-3 sm:grid-cols-2" onSubmit={event => {
-      event.preventDefault();
-      void panel.act(() => request(path + '/' + encodeURIComponent(draft.id), edit('PUT', draft)));
-    }}>
+const emptyRareVehicle = { id: '', type: 'tram', model: '', garageNumber: '', source: '', rare: true };
+const rareVehiclesPath = '/dashboard/rare-vehicles';
+
+function RareVehicleForm({ draft, setDraft, onSubmit, busy, createOnly }: {
+  draft: typeof emptyRareVehicle;
+  setDraft: (draft: typeof emptyRareVehicle) => void;
+  onSubmit: () => void;
+  busy: boolean;
+  createOnly?: boolean;
+}) {
+  return (
+    <form className="grid gap-3 sm:grid-cols-2" onSubmit={event => { event.preventDefault(); onSubmit(); }}>
       <label className="text-sm">ZET ID<input className={input} inputMode="numeric" pattern="[0-9]{1,8}" required value={draft.id} onChange={event => setDraft({ ...draft, id: event.target.value })} /></label>
       <label className="text-sm">{t("Vrsta vozila")}<select className={input} value={draft.type} onChange={event => setDraft({ ...draft, type: event.target.value })}>
         <option value="tram">{t("Tramvaj")}</option><option value="bus">{t("Autobus")}</option>
@@ -193,9 +195,43 @@ export function DashboardRareVehicles({ request }: { request: AdminRequest }) {
       <label className="text-sm">{t("Model")}<input className={input} maxLength={80} required value={draft.model} onChange={event => setDraft({ ...draft, model: event.target.value })} /></label>
       <label className="text-sm">{t("Garažni broj (neobavezno)")}<input className={input} maxLength={16} value={draft.garageNumber} onChange={event => setDraft({ ...draft, garageNumber: event.target.value })} /></label>
       <label className="text-sm sm:col-span-2">{t("HTTPS poveznica na izvor")}<input className={input} type="url" maxLength={400} required value={draft.source} onChange={event => setDraft({ ...draft, source: event.target.value })} /></label>
-      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.rare} onChange={event => setDraft({ ...draft, rare: event.target.checked })} />{t("Označi kao rijetko vozilo")}</label>
-      <button className={primary} disabled={panel.busy}>{t("Spremi vozilo")}</button>
+      {!createOnly && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.rare} onChange={event => setDraft({ ...draft, rare: event.target.checked })} />{t("Označi kao rijetko vozilo")}</label>}
+      <button className={primary} disabled={busy}>{t("Spremi vozilo")}</button>
     </form>
+  );
+}
+
+export function DashboardRareVehicleAdd({ request }: { request: AdminRequest }) {
+  const [draft, setDraft] = useState(emptyRareVehicle);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+
+  async function addVehicle() {
+    setBusy(true);
+    setMessage('');
+    try {
+      await request(rareVehiclesPath, edit('POST', draft));
+      setDraft(emptyRareVehicle);
+      setMessage(t("Promjena je spremljena."));
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : t("Zahtjev nije uspio."));
+    } finally { setBusy(false); }
+  }
+
+  return <AdminSection title="Dodaj rijetko vozilo" open>
+    <RareVehicleForm draft={draft} setDraft={setDraft} busy={busy} createOnly onSubmit={() => void addVehicle()} />
+    <Result message={message} />
+  </AdminSection>;
+}
+
+export function DashboardRareVehicles({ request }: { request: AdminRequest }) {
+  const path = rareVehiclesPath;
+  const panel = usePanel<RareVehicle[]>(request, path, []);
+  const [draft, setDraft] = useState(emptyRareVehicle);
+  const [today, setToday] = useState(false);
+  return <AdminSection title="Rijetka vozila i ispravci">
+    <RareVehicleForm draft={draft} setDraft={setDraft} busy={panel.busy}
+      onSubmit={() => void panel.act(() => request(path + '/' + encodeURIComponent(draft.id), edit('PUT', draft)))} />
     <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
       <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={today} onChange={event => setToday(event.target.checked)} />{t("Samo danas zabilježena")}</label>
       <button className={button} disabled={panel.busy} onClick={() => void panel.act()}>{t("Osvježi")}</button>

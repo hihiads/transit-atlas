@@ -42,22 +42,49 @@ router.delete('/bulletins/:id', asyncRoute(async (req, res) => {
   res.sendStatus(204);
 }));
 
-router.get('/rare-vehicles', asyncRoute(async (req, res) => res.json(await listRareVehicles())));
-router.put('/rare-vehicles/:id', asyncRoute(async (req, res) => {
-  const { type, rare: isRare } = req.body ?? {};
+function readRareVehicle(req, res, id, isRare) {
+  const { type } = req.body ?? {};
   const model = cleanText(req.body?.model, 80);
   const garageNumber = cleanText(req.body?.garageNumber ?? '', 16);
   const source = cleanText(req.body?.source, 400);
   let url;
-  try { url = new URL(source); } catch { return res.status(400).json({ error: 'Unesite HTTPS poveznicu na izvor.' }); }
-  if (!zetId.test(req.params.id) || typeof isRare !== 'boolean' || !['bus', 'tram'].includes(type) || !model || garageNumber === null ||
-      (garageNumber && !/^[a-z0-9-]+$/i.test(garageNumber)) || url.protocol !== 'https:' || url.username || url.password) return res.sendStatus(400);
+  try { url = new URL(source); } catch {
+    res.status(400).json({ error: 'Unesite HTTPS poveznicu na izvor.' });
+    return;
+  }
+  if (typeof id !== 'string' || !zetId.test(id) || typeof isRare !== 'boolean' || !['bus', 'tram'].includes(type) || !model || garageNumber === null ||
+      (garageNumber && !/^[a-z0-9-]+$/i.test(garageNumber)) || url.protocol !== 'https:' || url.username || url.password) {
+    res.sendStatus(400);
+    return;
+  }
+  return { _id: id, type, model, garageNumber, source: url.href, rare: isRare };
+}
+
+export const addRareVehicle = asyncRoute(async (req, res) => {
+  const entry = readRareVehicle(req, res, req.body?.id, true);
+  if (!entry) return;
+  const rare = await dashboardCollection('dashboard_rare_vehicles');
+  try {
+    await rare.insertOne(entry);
+  } catch (error) {
+    if (error.code !== 11000) throw error;
+    return res.status(409).json({ error: 'Vozilo s tim ZET ID-om već je u katalogu.' });
+  }
+  await auditDashboard('rare.add', entry._id);
+  res.sendStatus(201);
+});
+
+router.get('/rare-vehicles', asyncRoute(async (req, res) => res.json(await listRareVehicles())));
+router.put('/rare-vehicles/:id', asyncRoute(async (req, res) => {
+  const entry = readRareVehicle(req, res, req.params.id, req.body?.rare);
+  if (!entry) return;
+  const { type, model, garageNumber, source, rare: isRare } = entry;
   const rare = await dashboardCollection('dashboard_rare_vehicles');
   await rare.updateOne({ _id: req.params.id }, [{ $set: {
     previous: { $cond: [{ $eq: [{ $type: '$model' }, 'missing'] }, '$$REMOVE',
       { type: '$type', model: '$model', garageNumber: '$garageNumber', source: '$source', rare: '$rare' }] },
     type: { $literal: type }, model: { $literal: model }, garageNumber: { $literal: garageNumber },
-    source: { $literal: url.href }, rare: isRare
+    source: { $literal: source }, rare: isRare
   } }], { upsert: true });
   await auditDashboard('rare.save', req.params.id);
   res.sendStatus(204);

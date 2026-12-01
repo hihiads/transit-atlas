@@ -64,6 +64,14 @@ Spremite rezultat kao ADMIN_TOTP_SECRET u Renderu. U aplikaciji za autentifikaci
 
 Otvorite https://admin.transitly.eu/admin i unesite administratorsku lozinku i trenutni šesteroznamenkasti kod. Admin sesija traje 30 minuta i opoziva se pri odjavi. Sesije, ograničenja i zaštita od ponovne uporabe koda čuvaju se u memoriji jedne instance. Prije skaliranja koristite zajedničku pohranu za ta stanja.
 
+Za dodatni račun `rijetka-vozila` postavite zaseban Authenticator ključ kao `ADMIN_RARE_VEHICLES_TOTP_SECRET`. Generirajte ga istom naredbom i dodajte kao zaseban vremenski račun u Authenticator. U PowerShellu 7 iz korijena projekta generirajte hash lozinke tog računa i spremite izlaz u `ADMIN_RARE_VEHICLES_PASSWORD_HASH`.
+
+```powershell
+Read-Host 'Lozinka za rijetka vozila' -MaskInput | node --input-type=module -e "import { hashAdminPassword } from './backend/utils/crypto.js'; import { readFileSync } from 'node:fs'; const password = readFileSync(0, 'utf8').replace(/\r?\n$/, ''); if (!password || password.length > 256) process.exit(1); console.log(await hashAdminPassword(password));"
+```
+
+Obje postavke unesite u Render Environment ili lokalni `.env` i ponovno pokrenite poslužitelj. Na `/admin` unesite korisničko ime `rijetka-vozila`, lozinku i kod s njegovog računa u Authenticatoru. Taj račun dodaje vozila u postojeći ZET katalog. Puni administrator može ostaviti polje korisničkog imena prazno.
+
 U produkciji na transitly.eu, www.transitly.eu i Renderovoj zadanoj domeni provjerite da /admin i /api/admin/settings vraćaju 404. Na admin domenu prijava se omogućuje nakon postavljanja tajne. /api/system/status služi provjeri dostupnosti. Detalji feedova dostupni su nakon prijave u panel.
 
 ### Cloudflare cache i ograničenje za vozila

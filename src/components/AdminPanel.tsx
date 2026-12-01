@@ -2,7 +2,7 @@ import { t } from '../services/i18n';
 import { FormEvent, useEffect, useState } from 'react';
 import AdminAnnouncement from './AdminAnnouncement';
 import AdminOverview from './AdminOverview';
-import { AdminSection, DashboardBulletins, DashboardControls, DashboardFeedback, DashboardRareVehicles, DashboardReports, DashboardSecurity } from './AdminDashboard';
+import { AdminSection, DashboardBulletins, DashboardControls, DashboardFeedback, DashboardRareVehicleAdd, DashboardRareVehicles, DashboardReports, DashboardSecurity } from './AdminDashboard';
 import { TransitStatusList, type TransitStatus } from './TransitHelp';
 
 interface Settings {
@@ -19,6 +19,7 @@ interface AdminResponse {
 
 const tabs = { overview: 'Pregled', content: 'Objave i vozila', reports: 'Dojave', security: 'Sigurnost' };
 type Tab = keyof typeof tabs;
+type AdminRole = 'admin' | 'rare-vehicles';
 
 interface SystemStatus extends TransitStatus {
   vehicles: number;
@@ -37,9 +38,10 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 export default function AdminPanel() {
   useEffect(() => { document.title = t("Transitly – Administracija"); }, []);
   const [tab, setTab] = useState<Tab>('overview');
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
-  const [authenticated, setAuthenticated] = useState(false);
+  const [role, setRole] = useState<AdminRole | null>(null);
   const [settings, setSettings] = useState<Settings>({ loginEnabled: false, registrationEnabled: false, googleEnabled: false });
   const [draft, setDraft] = useState<Settings>({ loginEnabled: false, registrationEnabled: false, googleEnabled: false });
   const [missing, setMissing] = useState<string[]>([]);
@@ -57,11 +59,16 @@ export default function AdminPanel() {
     setDraft(result.settings);
     setMissing(result.missingEnvironment);
     setSystem(await request<SystemStatus>('/system/status').catch(() => null));
-    setAuthenticated(true);
+  }
+
+  async function loadSession() {
+    const { role } = await request<{ role: AdminRole }>('/session');
+    if (role === 'admin') await loadSettings();
+    setRole(role);
   }
 
   useEffect(() => {
-    loadSettings().catch(() => setAuthenticated(false));
+    loadSession().catch(() => setRole(null));
   }, []);
 
   async function signIn(event: FormEvent) {
@@ -69,10 +76,10 @@ export default function AdminPanel() {
     setBusy(true);
     setMessage('');
     try {
-      await request('/login', { method: 'POST', body: JSON.stringify({ password, code }) });
+      await request('/login', { method: 'POST', body: JSON.stringify({ username, password, code }) });
       setPassword('');
       setCode('');
-      await loadSettings();
+      await loadSession();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : t("Prijava nije uspjela."));
     } finally {
@@ -100,7 +107,8 @@ export default function AdminPanel() {
 
   async function signOut() {
     await request('/logout', { method: 'POST' }).catch(() => {});
-    setAuthenticated(false);
+    setRole(null);
+    setUsername('');
     setTab('overview');
     setSystem(null);
     setMessage(t("Odjavljeni ste."));
@@ -140,12 +148,15 @@ export default function AdminPanel() {
         <a href={import.meta.env.DEV ? "/" : "https://transitly.eu/"} className="text-sm text-slate-500 hover:text-slate-900">← Transitly</a>
         <header className="mb-8 mt-6 flex items-start justify-between gap-4">
           <div><p className="text-xs font-semibold uppercase tracking-widest text-blue-700">Transitly</p><h1 className="mt-2 text-3xl font-semibold tracking-tight">{t("Administracija")}</h1></div>
-          {authenticated && <button onClick={signOut} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm hover:bg-slate-100">{t("Odjava")}</button>}
+          {role && <button onClick={signOut} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm hover:bg-slate-100">{t("Odjava")}</button>}
         </header>
 
-        {!authenticated ? (
+        {!role ? (
           <form onSubmit={signIn} className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
             <h2 className="text-lg font-semibold">{t("Prijava administratora")}</h2>
+            <label className="mt-5 block text-sm font-medium">{t("Korisničko ime (neobavezno)")}
+              <input autoComplete="username" maxLength={64} value={username} onChange={event => setUsername(event.target.value)} className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2.5 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100" />
+            </label>
             <label className="mt-5 block text-sm font-medium">{t("Administratorska lozinka")}<input type="password" autoComplete="current-password" required value={password} onChange={event => setPassword(event.target.value)} className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2.5 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100" />
             </label>
             <label className="mt-5 block text-sm font-medium">{t("Kod iz aplikacije za autentifikaciju")}
@@ -154,14 +165,14 @@ export default function AdminPanel() {
             <button disabled={busy} className="mt-5 w-full rounded-lg bg-slate-900 px-4 py-3 text-sm font-semibold text-white hover:bg-slate-700 disabled:opacity-60">{busy ? t("Provjera…") : t("Prijavi se")}</button>
             {message && <p className="mt-4 text-sm text-red-700" role="alert">{message}</p>}
           </form>
-        ) : <>
+        ) : role === 'rare-vehicles' ? <DashboardRareVehicleAdd request={request} /> : <>
           <nav aria-label={t("Administracija")} className="mb-5 grid grid-cols-2 gap-1 rounded-xl border border-slate-200 bg-white p-1 sm:grid-cols-4">
             {(Object.keys(tabs) as Tab[]).map(name => <button key={name} type="button" aria-pressed={tab === name} onClick={() => { setTab(name); setMessage(''); }}
               className="min-h-11 rounded-lg px-2 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100 aria-pressed:bg-[#102638] aria-pressed:text-white">{t(tabs[name])}</button>)}
           </nav>
           <div className="space-y-3">
           {tab === 'security' && <>
-          <DashboardSecurity request={request} onSignedOut={() => { setAuthenticated(false); setTab('overview'); }} />
+          <DashboardSecurity request={request} onSignedOut={() => { setRole(null); setTab('overview'); }} />
           <AdminSection title="Prijava i registracija">
             <p className="text-sm text-slate-600">{t("Kad su obje opcije isključene, korisnici se ne mogu prijaviti ni registrirati.")}</p>
             <div className="divide-y divide-slate-100">

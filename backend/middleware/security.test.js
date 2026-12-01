@@ -6,14 +6,18 @@ import { request } from 'node:http';
 import { after, test } from 'node:test';
 import express from 'express';
 import mongoose from 'mongoose';
+import { hashAdminPassword } from '../utils/crypto.js';
 
 const host = 'admin.transitly.test';
 const password = 'fixture-admin-password-long';
+const contributorPassword = '01234567';
 Object.assign(process.env, {
   NODE_ENV: 'production',
   ADMIN_HOST: host,
   ADMIN_PANEL_PASSWORD: password,
   ADMIN_TOTP_SECRET: 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ',
+  ADMIN_RARE_VEHICLES_PASSWORD_HASH: await hashAdminPassword(contributorPassword),
+  ADMIN_RARE_VEHICLES_TOTP_SECRET: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
   APP_ORIGIN: 'https://transitly.test,https://localhost,capacitor://localhost',
   TURNSTILE_SECRET_KEY: 'fixture-turnstile-secret',
   GEMINI_API_KEY: 'fixture-gemini-secret',
@@ -134,6 +138,60 @@ test('admin requires its own host and an unused authenticator code before issuin
   });
   assert.equal((await send('/api/admin/logout', { headers: { ...headers, origin }, method: 'POST' })).statusCode, 200);
   assert.equal((await send('/api/admin/settings', { headers })).statusCode, 401);
+});
+
+test('a contributor needs their own TOTP and can insert only into the rare vehicle catalogue', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: 59_000 });
+  const origin = 'https://' + host;
+  const headers = { host, origin, 'X-Forwarded-For': '192.0.2.12' };
+  const login = body => send('/api/admin/login', { headers, body });
+  const username = 'rijetka-vozila';
+  const code = '812658'; // SHA-1 TOTP for the 20 zero-byte test key at 59 seconds.
+  assert.equal((await login({ username, password: contributorPassword, code: '287082' })).statusCode, 401);
+  assert.equal((await login({ password: contributorPassword, code })).statusCode, 401);
+  const session = await login({ username, password: contributorPassword, code });
+  assert.equal(session.statusCode, 200);
+  assert.equal((await login({ username, password: contributorPassword, code })).statusCode, 401);
+  headers.cookie = session.headers['set-cookie'][0].split(';')[0];
+  assert.equal((await send('/api/admin/session', { headers })).statusCode, 200);
+
+  const base = '/api/admin/dashboard/rare-vehicles';
+  for (const [method, path] of [
+    ['GET', base], ['PUT', base + '/42'], ['DELETE', base + '/42'], ['POST', base + '/42/restore'],
+    ['GET', '/api/admin/settings'], ['GET', '/api/admin/sessions'], ['POST', '/api/admin/system/refresh-live']
+  ]) {
+    assert.equal((await send(path, { headers, method })).statusCode, 403);
+  }
+
+  const oldUri = process.env.MONGODB_URI;
+  const oldDb = mongoose.connection.db;
+  const original = { _id: '42', model: 'Existing vehicle', rare: false };
+  const vehicles = new Map([['42', original]]);
+  const audit = [];
+  process.env.MONGODB_URI = 'mongodb://127.0.0.1/fixture';
+  Object.defineProperty(mongoose.connection, 'readyState', { configurable: true, value: 1 });
+  mongoose.connection.db = { collection: name => {
+    if (name === 'dashboard_audit') return { insertOne: async entry => audit.push(entry.action) };
+    assert.equal(name, 'dashboard_rare_vehicles');
+    return { insertOne: async entry => {
+      if (vehicles.has(entry._id)) throw Object.assign(new Error('Duplicate key'), { code: 11000 });
+      vehicles.set(entry._id, entry);
+    } };
+  } };
+  t.after(() => {
+    if (oldUri === undefined) delete process.env.MONGODB_URI; else process.env.MONGODB_URI = oldUri;
+    delete mongoose.connection.readyState;
+    mongoose.connection.db = oldDb;
+  });
+  const body = { id: '1200', type: 'tram', model: 'Test vehicle', source: 'https://transitly.test/source', rare: false };
+  assert.equal((await send(base, { headers, body: { ...body, source: 'http://transitly.test/source' } })).statusCode, 400);
+  assert.equal((await send(base, { headers, body })).statusCode, 201);
+  assert.equal(vehicles.get('1200').rare, true);
+  assert.equal((await send(base, { headers, body: { ...body, id: '42' } })).statusCode, 409);
+  assert.deepEqual(vehicles.get('42'), original);
+  assert.deepEqual(audit, ['rare.add']);
+  assert.equal((await send('/api/admin/logout', { headers, method: 'POST' })).statusCode, 200);
+  assert.equal((await send(base, { headers, body })).statusCode, 401);
 });
 
 test('Turnstile requires successful verification for the expected action and public hostname', async t => {

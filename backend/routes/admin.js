@@ -7,8 +7,9 @@ import { activateAuthentication, listSignedInAccounts } from '../services/authRu
 import { adminLimiter, adminTotpLimiter, asyncRoute } from '../middleware/security.js';
 import { requireTrustedOrigin } from '../config/origins.js';
 import { requireAdminAccess } from '../middleware/adminAccess.js';
-import { adminTotpConfigured, consumeAdminTotp } from '../middleware/adminTotp.js';
-import dashboardRoutes from './dashboard.js';
+import { adminTotp, rareVehiclesTotp } from '../middleware/adminTotp.js';
+import { verifyAdminPassword } from '../utils/crypto.js';
+import dashboardRoutes, { addRareVehicle } from './dashboard.js';
 import { auditDashboard } from '../services/dashboard.js';
 import { readAnnouncement, publishAnnouncement, unpublishAnnouncement } from '../services/siteAnnouncement.js';
 
@@ -17,6 +18,7 @@ import { usageSummary } from '../services/activity.js';
 import { announcementStatus, queueAnnouncement } from '../services/announcements.js';
 
 const router = express.Router();
+const contributorPasswordHash = process.env.ADMIN_RARE_VEHICLES_PASSWORD_HASH?.trim();
 const cookieName = 'transit-admin';
 const cookieOptions = { httpOnly: true, sameSite: 'strict', secure: !isDev, path: '/api/admin', maxAge: 30 * 60 * 1000 };
 
@@ -27,7 +29,7 @@ function sessionKey(req) {
   return token && /^[a-f0-9]{64}$/.test(token) ? createHash('sha256').update(token).digest('hex') : undefined;
 }
 
-function requireAdmin(req, res, next) {
+function requireAdminSession(req, res, next) {
   const key = sessionKey(req);
   const session = adminSessions.get(key);
   if (!session || session.expiresAt <= Date.now()) {
@@ -35,6 +37,7 @@ function requireAdmin(req, res, next) {
     return res.status(401).json({ error: 'Prijavite se u administratorski panel.' });
   }
   req.adminSessionKey = key;
+  res.locals.adminRole = session.role;
   next();
 }
 
@@ -48,20 +51,38 @@ router.use((req, res, next) => {
 });
 router.use(express.json({ limit: '10kb' }), express.urlencoded({ extended: true, limit: '10kb' }));
 
-router.post('/login', adminLimiter, body('password').isString().isLength({ min: 1, max: 256 }), (req, res, next) => {
-  if (!adminTotpConfigured || !hasStrongAdminPassword()) {
-    return res.status(503).json({ error: 'Administratorska prijava nije konfigurirana.' });
-  }
-  const errors = validationResult(req);
-  const supplied = createHash('sha256').update(errors.isEmpty() ? req.body.password : '').digest();
-  const expected = createHash('sha256').update(process.env.ADMIN_PANEL_PASSWORD).digest();
-  if (!errors.isEmpty() || !timingSafeEqual(supplied, expected)) {
-    console.info(JSON.stringify({ event: 'admin.login', outcome: 'failure' }));
-    return res.status(401).json({ error: 'Lozinka nije ispravna.' });
-  }
-  next();
-}, adminTotpLimiter, (req, res) => {
-  if (!consumeAdminTotp(req.body.code)) {
+router.post('/login', adminLimiter,
+  body('username').optional().isString().bail().trim().isLength({ max: 64 }),
+  body('password').isString().bail().isLength({ min: 1, max: 256 }),
+  asyncRoute(async (req, res, next) => {
+    const valid = validationResult(req).isEmpty();
+    const username = valid ? (req.body.username || 'admin').toLowerCase() : '';
+    const contributor = username === 'rijetka-vozila';
+    let matches = false;
+    if (contributor && contributorPasswordHash && rareVehiclesTotp.configured) {
+      try {
+        matches = await verifyAdminPassword(req.body.password, contributorPasswordHash);
+      } catch {
+        return res.status(503).json({ error: 'Administratorska prijava nije konfigurirana.' });
+      }
+    } else if (username === 'admin') {
+      if (!adminTotp.configured || !hasStrongAdminPassword()) {
+        return res.status(503).json({ error: 'Administratorska prijava nije konfigurirana.' });
+      }
+      const supplied = createHash('sha256').update(req.body.password).digest();
+      const expected = createHash('sha256').update(process.env.ADMIN_PANEL_PASSWORD).digest();
+      matches = timingSafeEqual(supplied, expected);
+    }
+    if (!matches) {
+      console.info(JSON.stringify({ event: 'admin.login', outcome: 'failure' }));
+      return res.status(401).json({ error: 'Prijava nije uspjela.' });
+    }
+    res.locals.adminRole = contributor ? 'rare-vehicles' : 'admin';
+    next();
+  }), adminTotpLimiter, (req, res) => {
+  const role = res.locals.adminRole;
+  const totp = role === 'rare-vehicles' ? rareVehiclesTotp : adminTotp;
+  if (!totp.consume(req.body.code)) {
     console.info(JSON.stringify({ event: 'admin.login', outcome: 'failure' }));
     return res.status(401).json({ error: 'Kod iz aplikacije za autentifikaciju nije ispravan ili je već iskorišten.' });
   }
@@ -76,6 +97,7 @@ router.post('/login', adminLimiter, body('password').isString().isLength({ min: 
   const token = randomBytes(32).toString('hex');
   adminSessions.set(createHash('sha256').update(token).digest('hex'), {
     id: randomUUID(),
+    role,
     createdAt: now,
     browser: (req.get('user-agent') || '').slice(0, 160),
     expiresAt: now + cookieOptions.maxAge
@@ -84,7 +106,20 @@ router.post('/login', adminLimiter, body('password').isString().isLength({ min: 
   res.cookie(cookieName, token, cookieOptions).json({ message: 'Prijavljeni ste.' });
 });
 
-router.use(requireAdmin);
+router.use(requireAdminSession);
+router.get('/session', (_req, res) => res.json({ role: res.locals.adminRole }));
+router.post('/logout', (req, res) => {
+  if (adminSessions.delete(sessionKey(req))) {
+    console.info(JSON.stringify({ event: 'admin.logout', outcome: 'success' }));
+  }
+  const { maxAge, ...clearOptions } = cookieOptions;
+  res.clearCookie(cookieName, clearOptions).json({ message: 'Odjavljeni ste.' });
+});
+router.post('/dashboard/rare-vehicles', requireDatabase, addRareVehicle);
+router.use((_req, res, next) => {
+  if (res.locals.adminRole !== 'admin') return res.sendStatus(403);
+  next();
+});
 router.use('/dashboard', dashboardRoutes);
 
 router.get('/sessions', (req, res) => {
@@ -137,14 +172,6 @@ router.delete('/announcement', asyncRoute(async (req, res) => {
   console.info(JSON.stringify({ event: 'admin.announcement_unpublished' }));
   res.json({ announcement: null });
 }));
-
-router.post('/logout', (req, res) => {
-  if (adminSessions.delete(sessionKey(req))) {
-    console.info(JSON.stringify({ event: 'admin.logout', outcome: 'success' }));
-  }
-  const { maxAge, ...clearOptions } = cookieOptions;
-  res.clearCookie(cookieName, clearOptions).json({ message: 'Odjavljeni ste.' });
-});
 
 router.get('/settings', (req, res) => res.json({
   settings: getRuntimeSettings(),

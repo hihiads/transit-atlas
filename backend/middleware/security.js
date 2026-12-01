@@ -81,6 +81,6 @@ const adminLimitOptions = {
 export const adminLimiter = rateLimit(adminLimitOptions);
 export const adminTotpLimiter = rateLimit({
   ...adminLimitOptions,
-  keyGenerator: () => 'admin-totp',
+  keyGenerator: (_req, res) => res.locals.adminRole,
   skipSuccessfulRequests: true
 });
