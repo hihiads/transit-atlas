@@ -1,10 +1,13 @@
+/* Animacija učitavanja: vozilo vozi po liniji od stajališta do stajališta, staje i pali ih. Čisti CSS (bez JavaScripta),
+   pa radi odmah i kad je glavna skripta još u preuzimanju (isti stilovi idu i u index.html). */
 .transit-loader {
-  --loader-muted: #587286;
+  --loader-muted: #4b6174;
   --loader-bg: #edf5f7;
-  --loader-border: #d8e5eb;
-  --loader-track: #9aafbc;
-  --loader-marking: #edf5f7;
-  --loader-vehicle: #007f87;
+  --loader-border: #d3e1e8;
+  --loader-line: #9db3c0;
+  --loader-stop: #ffffff;
+  --loader-accent: #007f87;
+  --vw: 112px;
   display: flex;
   width: 100%;
   flex-direction: column;
@@ -18,87 +21,176 @@
 .transit-loader__scene {
   position: relative;
   width: min(100%, 420px);
-  height: 82px;
+  height: 100px;
   overflow: hidden;
   border: 1px solid var(--loader-border);
   border-radius: 16px;
   background: var(--loader-bg);
 }
 
-.transit-loader__scene--train { --loader-vehicle: #087f87; }
-.transit-loader__scene--bus { --loader-vehicle: #2672b8; }
-.transit-loader__scene--tram { --loader-vehicle: #c24848; }
+.transit-loader__scene--train { --loader-accent: #1f56b3; }
+.transit-loader__scene--bus { --loader-accent: #1d62a8; --vw: 90px; }
+.transit-loader__scene--tram { --loader-accent: #c13a3a; }
 
-.transit-loader__track {
+/* Linija sa stajalištima */
+.transit-loader__line {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+  right: 18px;
+  bottom: 26px;
+  left: 18px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--loader-line);
 }
 
-.transit-loader__rail {
-  fill: none;
-  stroke: var(--loader-track);
-  stroke-width: 2;
+.transit-loader__stop {
+  position: absolute;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  box-sizing: border-box;
+  margin: -6px 0 0 -6px;
+  border: 3px solid var(--loader-line);
+  border-radius: 50%;
+  background: var(--loader-stop);
+  animation: 5.5s linear infinite both;
 }
 
-.transit-loader__sleepers {
-  fill: none;
-  stroke: var(--loader-track);
-  stroke-dasharray: 3 15;
-  stroke-linecap: round;
-  stroke-width: 7;
+.transit-loader__ring {
+  position: absolute;
+  inset: -3px;
+  border: 2px solid var(--loader-accent);
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+  animation: 5.5s linear infinite both;
 }
 
-.transit-loader__road {
-  fill: none;
-  stroke: var(--loader-track);
-  stroke-width: 4;
-}
-
-.transit-loader__road-markings {
-  fill: none;
-  stroke: var(--loader-marking);
-  stroke-dasharray: 14 18;
-  stroke-width: 2;
-}
-
+/* Vozilo stoji na liniji (donji rub slike je u razini linije) */
 .transit-loader__vehicle {
   position: absolute;
-  top: 8px;
-  left: 0;
-  width: 100px;
-  height: 56px;
-  overflow: visible;
+  bottom: 30px;
+  left: calc(-1 * var(--vw) - 8px);
+  z-index: 1;
+  width: var(--vw);
+  animation: transit-loader-drive 5.5s infinite both;
 }
 
-.transit-loader__body {
-  fill: var(--loader-vehicle);
-  stroke: #14515b;
-  stroke-width: 1.5;
+.transit-loader__vehicle img {
+  display: block;
+  width: 100%;
+  max-width: none;
+  height: auto;
+  filter: drop-shadow(0 3px 3px rgba(11, 30, 45, 0.28));
 }
 
-.transit-loader__window { fill: #dff6fa; }
-.transit-loader__trim { fill: none; stroke: #e9f6f7; stroke-linecap: round; stroke-width: 2; }
-.transit-loader__wheel { fill: #203849; stroke: #dce8ed; stroke-width: 1.5; }
-.transit-loader__light { stroke: #ffe08b; stroke-linecap: round; stroke-width: 3; }
 .transit-loader__label { max-width: 100%; font-size: 13px; font-weight: 650; line-height: 1.4; }
-.transit-loader--compact { gap: 6px; padding: 4px 0; }
-.transit-loader--compact .transit-loader__scene { width: min(100%, 320px); height: 68px; border-radius: 12px; }
-.transit-loader--compact .transit-loader__vehicle { top: 3px; width: 92px; height: 54px; }
+
+.transit-loader--compact { --vw: 88px; gap: 6px; padding: 4px 0; }
+.transit-loader--compact .transit-loader__scene--bus { --vw: 72px; }
+.transit-loader--compact .transit-loader__scene { width: min(100%, 320px); height: 76px; border-radius: 12px; }
+.transit-loader--compact .transit-loader__line { bottom: 20px; }
+.transit-loader--compact .transit-loader__stop { width: 10px; height: 10px; margin: -5px 0 0 -5px; border-width: 2.5px; }
+.transit-loader--compact .transit-loader__vehicle { bottom: 24px; }
 .transit-loader--compact .transit-loader__label { font-size: 11px; }
+
 .transit-loader-page { display: flex; min-height: 100vh; align-items: center; justify-content: center; padding: 20px; background: #f3f7f6; }
 
 html[data-theme='dark'] .transit-loader {
   --loader-muted: #b4c3d0;
   --loader-bg: #172430;
   --loader-border: #344656;
-  --loader-track: #60778a;
-  --loader-marking: #172430;
+  --loader-line: #566d80;
+  --loader-stop: #172430;
   color: var(--loader-muted);
 }
 
+html[data-theme='dark'] .transit-loader__scene--tram { --loader-accent: #ef7b7b; }
+html[data-theme='dark'] .transit-loader__scene--bus { --loader-accent: #6db1f2; }
+html[data-theme='dark'] .transit-loader__scene--train { --loader-accent: #7fb0ff; }
 html[data-theme='dark'] .transit-loader-page { background: #0b111a; }
-html[data-theme='dark'] .transit-loader__window { fill: #b7dfe5; }
-html[data-theme='dark'] .transit-loader__wheel { fill: #0b111a; stroke: #728697; }
+html[data-theme='dark'] .transit-loader__vehicle img { filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.55)); }
 
+.transit-loader__stop:nth-child(1) { animation-name: transit-loader-stop-0; }
+.transit-loader__stop:nth-child(1) .transit-loader__ring { animation-name: transit-loader-ring-0; }
+.transit-loader__stop:nth-child(2) { animation-name: transit-loader-stop-1; }
+.transit-loader__stop:nth-child(2) .transit-loader__ring { animation-name: transit-loader-ring-1; }
+.transit-loader__stop:nth-child(3) { animation-name: transit-loader-stop-2; }
+.transit-loader__stop:nth-child(3) .transit-loader__ring { animation-name: transit-loader-ring-2; }
+.transit-loader__stop:nth-child(4) { animation-name: transit-loader-stop-3; }
+.transit-loader__stop:nth-child(4) .transit-loader__ring { animation-name: transit-loader-ring-3; }
+.transit-loader__stop:nth-child(5) { animation-name: transit-loader-stop-4; }
+.transit-loader__stop:nth-child(5) .transit-loader__ring { animation-name: transit-loader-ring-4; }
+
+/* Smanjeno kretanje: vozilo miruje na sredini, a stajališta se pale jedno po jedno (sporije) */
+@media (prefers-reduced-motion: reduce) {
+  .transit-loader__vehicle { left: calc(50% - var(--vw) / 2); animation: none; }
+  .transit-loader__stop { animation-duration: 7s; }
+  .transit-loader__ring { animation: none; }
+}
+
+/* Generirano (5 stajališta, petlja 5.5 s: vožnja 0.62 s, zastoj 0.3 s). Vrijeme dolaska na stajalište i = 0.72 + i * 0.92 s. */
+@keyframes transit-loader-drive {
+  0% { left: calc(-1 * var(--vw) - 8px); animation-timing-function: cubic-bezier(.45,0,.55,1); }
+  13.09% { left: calc(18px + (100% - 36px) * 0 - var(--vw) / 2); }
+  18.55% { left: calc(18px + (100% - 36px) * 0 - var(--vw) / 2); animation-timing-function: cubic-bezier(.45,0,.55,1); }
+  29.82% { left: calc(18px + (100% - 36px) * 0.25 - var(--vw) / 2); }
+  35.27% { left: calc(18px + (100% - 36px) * 0.25 - var(--vw) / 2); animation-timing-function: cubic-bezier(.45,0,.55,1); }
+  46.55% { left: calc(18px + (100% - 36px) * 0.5 - var(--vw) / 2); }
+  52.0% { left: calc(18px + (100% - 36px) * 0.5 - var(--vw) / 2); animation-timing-function: cubic-bezier(.45,0,.55,1); }
+  63.27% { left: calc(18px + (100% - 36px) * 0.75 - var(--vw) / 2); }
+  68.73% { left: calc(18px + (100% - 36px) * 0.75 - var(--vw) / 2); animation-timing-function: cubic-bezier(.45,0,.55,1); }
+  80.0% { left: calc(18px + (100% - 36px) * 1 - var(--vw) / 2); }
+  85.45% { left: calc(18px + (100% - 36px) * 1 - var(--vw) / 2); animation-timing-function: cubic-bezier(.5,0,.9,.6); }
+  98.55%, 100% { left: calc(100% + 8px); }
+}
+@keyframes transit-loader-stop-0 {
+  0%, 11.59% { border-color: var(--loader-line); background: var(--loader-stop); transform: scale(1); }
+  13.09%, 99% { border-color: var(--loader-accent); background: var(--loader-accent); transform: scale(1.2); }
+  100% { border-color: var(--loader-line); background: var(--loader-stop); transform: scale(1); }
+}
+@keyframes transit-loader-ring-0 {
+  0%, 13.08% { opacity: 0; transform: scale(.6); }
+  13.09% { opacity: .7; transform: scale(.6); }
+  23.09%, 100% { opacity: 0; transform: scale(2.6); }
+}
+@keyframes transit-loader-stop-1 {
+  0%, 28.32% { border-color: var(--loader-line); background: var(--loader-stop); transform: scale(1); }
+  29.82%, 99% { border-color: var(--loader-accent); background: var(--loader-accent); transform: scale(1.2); }
+  100% { border-color: var(--loader-line); background: var(--loader-stop); transform: scale(1); }
+}
+@keyframes transit-loader-ring-1 {
+  0%, 29.81% { opacity: 0; transform: scale(.6); }
+  29.82% { opacity: .7; transform: scale(.6); }
+  39.82%, 100% { opacity: 0; transform: scale(2.6); }
+}
+@keyframes transit-loader-stop-2 {
+  0%, 45.05% { border-color: var(--loader-line); background: var(--loader-stop); transform: scale(1); }
+  46.55%, 99% { border-color: var(--loader-accent); background: var(--loader-accent); transform: scale(1.2); }
+  100% { border-color: var(--loader-line); background: var(--loader-stop); transform: scale(1); }
+}
+@keyframes transit-loader-ring-2 {
+  0%, 46.54% { opacity: 0; transform: scale(.6); }
+  46.55% { opacity: .7; transform: scale(.6); }
+  56.55%, 100% { opacity: 0; transform: scale(2.6); }
+}
+@keyframes transit-loader-stop-3 {
+  0%, 61.77% { border-color: var(--loader-line); background: var(--loader-stop); transform: scale(1); }
+  63.27%, 99% { border-color: var(--loader-accent); background: var(--loader-accent); transform: scale(1.2); }
+  100% { border-color: var(--loader-line); background: var(--loader-stop); transform: scale(1); }
+}
+@keyframes transit-loader-ring-3 {
+  0%, 63.26% { opacity: 0; transform: scale(.6); }
+  63.27% { opacity: .7; transform: scale(.6); }
+  73.27%, 100% { opacity: 0; transform: scale(2.6); }
+}
+@keyframes transit-loader-stop-4 {
+  0%, 78.5% { border-color: var(--loader-line); background: var(--loader-stop); transform: scale(1); }
+  80.0%, 99% { border-color: var(--loader-accent); background: var(--loader-accent); transform: scale(1.2); }
+  100% { border-color: var(--loader-line); background: var(--loader-stop); transform: scale(1); }
+}
+@keyframes transit-loader-ring-4 {
+  0%, 79.99% { opacity: 0; transform: scale(.6); }
+  80.0% { opacity: .7; transform: scale(.6); }
+  90.0%, 100% { opacity: 0; transform: scale(2.6); }
+}

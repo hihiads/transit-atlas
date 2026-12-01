@@ -17,8 +17,8 @@ function Preview({ style }: { style: VehicleIconStyle }) {
   }
   return (
     <span className="flex items-center gap-1.5" aria-hidden="true">
-      <img src="/vehicle-icons/zet-tram.png" alt="" className="h-5 w-auto max-w-none" draggable={false} />
-      <img src="/vehicle-icons/zet-bus.png" alt="" className="h-4 w-auto max-w-none" draggable={false} />
+      <img src="/vehicle-icons/zet-tram.webp" alt="" className="h-5 w-auto max-w-none" draggable={false} />
+      <img src="/vehicle-icons/zet-bus.webp" alt="" className="h-4 w-auto max-w-none" draggable={false} />
     </span>
   );
 }

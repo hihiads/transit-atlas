@@ -6,8 +6,8 @@ import { vehicleImagePose } from '../services/vehicleHeading';
 // Veličina se ne zapisuje u ikonu nego dolazi iz CSS varijable --vs na karti (vidi VehicleScaleController),
 // pa promjena zooma ne traži ponovno građenje stotina ikona.
 const VEHICLE_IMAGES = {
-  tram: { src: '/vehicle-icons/zet-tram.png', width: 78, height: 24 },
-  bus: { src: '/vehicle-icons/zet-bus.png', width: 62, height: 16 },
+  tram: { src: '/vehicle-icons/zet-tram.webp', width: 78, height: 24 },
+  bus: { src: '/vehicle-icons/zet-bus.webp', width: 62, height: 16 },
 } as const;
 const UNKNOWN_SIZE = 28;
 
