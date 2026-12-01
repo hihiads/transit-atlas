@@ -1,6 +1,7 @@
 import { t } from '../services/i18n';
 import { useState, useEffect } from 'react';
 import { Route, Stop, Departure } from '../types';
+import DelayBadge from './DelayBadge';
 import { api } from '../api';
 import { useAuth } from '../contexts/AuthContext';
 import { readStoredStringList } from '../services/localPreferences';
@@ -263,6 +264,12 @@ export default function SchedulePanel({ cityId, initialStopId, onClose, onRequir
                         <div className="font-medium">{dep.direction}</div>
                         <div className="text-xs text-gray-500">{dep.type === 'tram' ? t("Tramvaj") : dep.type === 'bus' ? t("Autobus") : t("Prijevoz")}</div>
                         <div className="text-sm text-gray-700">{dep.time}{dep.source !== 'scheduled' ? ` · za ${Math.max(1, Math.ceil((dep.timestamp - Date.now()) / 60000))} min` : ''}</div>
+                        {dep.source !== 'scheduled' && dep.delaySeconds != null && (
+                          <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                            <DelayBadge seconds={dep.delaySeconds} approximate={dep.source === 'estimated'} />
+                            {Math.abs(dep.delaySeconds) >= 90 && dep.scheduledTime && <span className="text-xs text-gray-500">{t("po voznom redu {0}", dep.scheduledTime)}</span>}
+                          </div>
+                        )}
                       </div>
                     </div>
                     <div className="flex shrink-0 flex-col items-end gap-2">

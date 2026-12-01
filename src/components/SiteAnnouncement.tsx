@@ -37,6 +37,8 @@ export interface Bulletin {
   kind: 'announcement' | 'detour' | 'stop' | 'replacement';
   audience: 'all' | 'zet' | 'hzpp';
   line: string | null;
+  /** Linije na koje se obavijest odnosi (obavijesti iz ZET feeda mogu obuhvaćati više linija) */
+  lines?: string[];
   startsAt: string;
   expiresAt: string;
 }
@@ -76,11 +78,11 @@ export default function SiteAnnouncement({ audience = 'zet', line = '' }: { audi
     return () => { pending?.abort(); window.clearInterval(timer); };
   }, [audience]);
 
-  const relevant = bulletins.filter(entry => !line || !entry.line || line === entry.line);
+  const relevant = bulletins.filter(entry => !line || (!entry.line && !entry.lines?.length) || line === entry.line || entry.lines?.includes(line));
   return <>
     {relevant.length > 0 && <section aria-label={t("Obavijesti o prometu")} className="max-h-[22dvh] shrink-0 overflow-y-auto">
       {relevant.map(entry => <AnnouncementBanner key={entry._id} level={entry.level}
-        text={(entry.line ? `${t("Linija")} ${entry.line} · ${t(bulletinKinds[entry.kind])} · ` : '') + (language === 'en' && entry.textEn ? entry.textEn : entry.text)} />)}
+        text={(entry.line ? `${t("Linija")} ${entry.line} · ${t(bulletinKinds[entry.kind])} · ` : entry.lines?.length ? `${t("Linije")} ${entry.lines.join(', ')} · ` : '') + (language === 'en' && entry.textEn ? entry.textEn : entry.text)} />)}
     </section>}
     {announcement && announcement.updatedAt !== dismissedAt && <AnnouncementBanner {...announcement} onDismiss={() => setDismissedAt(announcement.updatedAt)} />}
     {vehicleNotices.length > 0 && <section aria-label={t("Dojave putnika")} className="max-h-[22dvh] shrink-0 overflow-y-auto border-b border-amber-300 bg-amber-100 px-3 py-2 text-sm text-amber-950">

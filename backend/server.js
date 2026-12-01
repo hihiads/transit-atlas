@@ -18,6 +18,8 @@ import { zetVehicleId } from './services/zetFleet.js';
 import { servedStopIds as computeServedStopIds } from './services/servedStops.js';
 import { sendStaticJson } from './services/staticJson.js';
 import { buildHzppQuery, hzppReply } from './services/hzppProxy.js';
+import { parseServiceAlerts } from './services/serviceAlerts.js';
+import { tripDelaySeconds } from './services/tripDelay.js';
 import { getBusFleetEntry } from './services/busRegistrations.js';
 import { readVehicleNotices, recordVehicleReport, validateVehicleReport } from './services/vehicleReports.js';
 import User from './models/User.js';
@@ -524,6 +526,7 @@ async function fetchRealtimeVehiclesFromZet() {
     const vehicles = [];
     const tripUpdatesByStop = new Map();
     const cancelledTrips = new Set();
+    const delayByTrip = new Map();
     let staleCount = 0;
     const feedTimestamp = feed.header?.timestamp ? Number(feed.header.timestamp) * 1000 : Date.now();
     const { routesById, tripsById } = gtfsData;
@@ -533,6 +536,10 @@ async function fetchRealtimeVehiclesFromZet() {
       const updatedTripId = String(tripUpdate?.trip?.tripId || '').trim();
       if (updatedTripId) {
         if (Number(tripUpdate.trip.scheduleRelationship) === 3) cancelledTrips.add(updatedTripId);
+        else {
+          const delay = tripDelaySeconds(tripUpdate);
+          if (delay !== null) delayByTrip.set(updatedTripId, delay);
+        }
         for (const update of tripUpdate.stopTimeUpdate || []) {
           const stopId = String(update.stopId || '').trim();
           if (!stopId) continue;
@@ -602,11 +609,15 @@ async function fetchRealtimeVehiclesFromZet() {
       }
     }
 
+    // Kašnjenje uživo (sekunde) uz vozilo, ako ga feed za tu vožnju objavljuje
+    for (const vehicle of vehicles) vehicle.delaySeconds = vehicle.tripId ? delayByTrip.get(String(vehicle.tripId)) ?? null : null;
+    const alerts = parseServiceAlerts(feed.entity, { routesById });
+
     await markRareVehicles(vehicles).catch(error => console.error('[Rare vehicles]', error.name));
     staleVehiclesDropped = staleCount;
     console.log(`[GTFS-RT] ✓ Učitano ${vehicles.length} vozila`);
     const vehiclesByTrip = new Map(vehicles.filter(vehicle => vehicle.tripId).map(vehicle => [String(vehicle.tripId), vehicle]));
-    return { vehicles, vehiclesByTrip, tripUpdatesByStop, cancelledTrips, staleVehiclesDropped: staleCount };
+    return { vehicles, vehiclesByTrip, tripUpdatesByStop, cancelledTrips, delayByTrip, alerts, staleVehiclesDropped: staleCount };
   } catch (error) {
     rtFeedStatus = 'unavailable';
     rtFeedError = error.message;
@@ -719,7 +730,9 @@ app.get('/api/announcement', asyncRoute(async (req, res) => {
     audience === 'zet' && !options.pauseReports ? readVehicleNotices().catch(() => []) : [],
     listBulletins(audience).catch(() => [])
   ]);
-  res.set('Cache-Control', 'no-store').json({ announcement, vehicleNotices, bulletins });
+  // Obavijesti o smetnjama iz ZET-ova feeda (iz zadnjeg čitanja; ne pokreću novo dohvaćanje)
+  const feedAlerts = audience === 'zet' && realtimeCache?.alerts ? realtimeCache.alerts.filter(alert => alert.expiresAt > new Date()) : [];
+  res.set('Cache-Control', 'no-store').json({ announcement, vehicleNotices, bulletins: [...feedAlerts, ...bulletins] });
 }));
 
 const feedbackLimit = { windowMs: 60 * 60 * 1000, standardHeaders: true, legacyHeaders: false,
@@ -1075,6 +1088,9 @@ app.get('/api/:cityId/stop/:stopId/departures', asyncRoute(async (req, res) => {
       if (timestamp <= now) continue;
       departures.push({
         time: zagrebClockFormat.format(new Date(timestamp)),
+        // Vrijeme po voznom redu i razlika uživo (sekunde); kašnjenje se računa samo kad postoji podatak uživo ili procjena
+        scheduledTime: zagrebClockFormat.format(new Date(scheduledAt)),
+        delaySeconds: source === 'scheduled' ? null : Math.round((timestamp - scheduledAt) / 1000),
         timestamp,
         source,
         type,
@@ -1186,6 +1202,7 @@ adminRoutes.get('/system/status', asyncRoute(async (req, res) => {
   res.json({
     ...publicStatus(await readDashboardSettings()),
     vehicles: realtimeCache?.vehicles.length ?? 0,
+    feedAlerts: realtimeCache?.alerts?.length ?? 0,
     hzppSearchError,
     rtFeedError,
     gtfsLoaded,

@@ -741,5 +741,18 @@
   "Stajalište": "Stop",
   "Vozila": "Vehicles",
   "{0} stajališta": "{0} stops",
-  "Nema rezultata.": "No results."
+  "Nema rezultata.": "No results.",
+  "Na vrijeme": "On time",
+  "Kasni ≈{0} min": "≈{0} min late",
+  "Ranije {0} min": "{0} min early",
+  "Ranije ≈{0} min": "≈{0} min early",
+  "po voznom redu {0}": "scheduled {0}",
+  "{0} od vas": "{0} from you",
+  "≈ {0} min pješice": "≈ {0} min walk",
+  "Polasci trenutačno nisu dostupni.": "Departures are not available right now.",
+  "Učitavam polaske…": "Loading departures…",
+  "Nema polazaka u idućem razdoblju.": "No departures soon.",
+  "Iduća tri polaska": "Next three departures",
+  "sada": "now",
+  "{0} min": "{0} min"
 }

@@ -26,6 +26,8 @@ import { reportActivity } from './services/activity';
 import { useFavorites } from './services/favorites';
 import { useVehicleIconStyle } from './services/vehicleIconStyle';
 import VehicleIconPicker from './components/VehicleIconPicker';
+import StopNextDepartures from './components/StopNextDepartures';
+import { distanceMeters, walkingMinutes } from './services/geo';
 
 function App() {
   const { user } = useAuth();
@@ -366,6 +368,11 @@ function App() {
     onFavoriteStopSelect: openFavoriteStop,
   };
 
+  // Udaljenost do odabranog stajališta: od korisnikove lokacije kad je poznata, inače iz "najbliža stanica"
+  const stopDistance = selectedStop
+    ? userLocation ? Math.round(distanceMeters(userLocation[0], userLocation[1], selectedStop.lat, selectedStop.lon)) : nearestDistance
+    : null;
+
   if (!selectedCity) {
     return (
       <div className="flex h-full w-full items-center justify-center bg-[#f3f7f6]">
@@ -474,7 +481,7 @@ function App() {
             <div className="flex justify-between items-start mb-3">
               <div>
                 <div className="text-xl font-bold text-primary">{selectedStop.name}</div>
-                <div className="mt-1 text-sm text-gray-500">{t("Stanica autobusa ili tramvaja")}{nearestDistance !== null ? ` · ${nearestDistance < 1000 ? `${nearestDistance} m od vas` : `${(nearestDistance / 1000).toFixed(1)} km od vas`}` : ''}</div>
+                <div className="mt-1 text-sm text-gray-500">{t("Stanica autobusa ili tramvaja")}{stopDistance !== null ? ` · ${t("{0} od vas", stopDistance < 1000 ? `${stopDistance} m` : `${(stopDistance / 1000).toFixed(1)} km`)} · ${t("≈ {0} min pješice", walkingMinutes(stopDistance))}` : ''}</div>
                 {selectedStop.code && (
                   <div className="text-sm text-gray-500">{t("Kod:") + " "}{selectedStop.code}</div>
                 )}
@@ -500,6 +507,7 @@ function App() {
               </button>
               </div>
             </div>
+            <StopNextDepartures key={`${selectedCity.id}:${selectedStop.id}`} cityId={selectedCity.id} stopId={selectedStop.id} />
             <button
               onClick={event => {
                 reportActivity(event.nativeEvent);

@@ -26,6 +26,8 @@ export interface Vehicle {
   rare?: boolean;
   /** Smjer kretanja u stupnjevima (0 = sjever, 90 = istok), ako ga feed šalje */
   bearing?: number | null;
+  /** Kašnjenje vožnje u sekundama (pozitivno = kasni), ako ga feed objavljuje */
+  delaySeconds?: number | null;
   /** GTFS shape_id trase kojom vozilo vozi; služi za određivanje smjera */
   shapeId?: string | null;
   modelSource?: string;
@@ -68,6 +70,10 @@ export interface Departure {
   source: 'scheduled' | 'live' | 'estimated';
   type: 'bus' | 'tram' | 'unknown';
   time: string;
+  /** Vrijeme po voznom redu (kad se razlikuje od `time` zbog kašnjenja) */
+  scheduledTime?: string;
+  /** Kašnjenje u sekundama kad postoji podatak uživo ili procjena; inače null */
+  delaySeconds?: number | null;
   route: string;
   direction: string;
   tripId: string;
