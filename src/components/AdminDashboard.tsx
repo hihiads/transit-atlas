@@ -194,7 +194,7 @@ function RareVehicleForm({ draft, setDraft, onSubmit, busy, createOnly }: {
       </select></label>
       <label className="text-sm">{t("Model")}<input className={input} maxLength={80} required value={draft.model} onChange={event => setDraft({ ...draft, model: event.target.value })} /></label>
       <label className="text-sm">{t("Garažni broj (neobavezno)")}<input className={input} maxLength={16} value={draft.garageNumber} onChange={event => setDraft({ ...draft, garageNumber: event.target.value })} /></label>
-      <label className="text-sm sm:col-span-2">{t("HTTPS poveznica na izvor")}<input className={input} type="url" maxLength={400} required value={draft.source} onChange={event => setDraft({ ...draft, source: event.target.value })} /></label>
+      <label className="text-sm sm:col-span-2">{t("HTTPS poveznica na izvor (neobavezno)")}<input className={input} type="url" maxLength={400} value={draft.source} onChange={event => setDraft({ ...draft, source: event.target.value })} /></label>
       {!createOnly && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.rare} onChange={event => setDraft({ ...draft, rare: event.target.checked })} />{t("Označi kao rijetko vozilo")}</label>}
       <button className={primary} disabled={busy}>{t("Spremi vozilo")}</button>
     </form>

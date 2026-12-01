@@ -107,7 +107,7 @@
   "Dodaj rijetko vozilo": "Add a rare vehicle",
   "Vozilo s tim ZET ID-om već je u katalogu.": "A vehicle with that ZET ID is already in the catalogue.",
   "Garažni broj (neobavezno)": "Fleet number (optional)",
-  "HTTPS poveznica na izvor": "HTTPS source link",
+  "HTTPS poveznica na izvor (neobavezno)": "HTTPS source link (optional)",
   "Označi kao rijetko vozilo": "Mark as a rare vehicle",
   "Spremi vozilo": "Save vehicle",
   "Samo danas zabilježena": "Only vehicles seen today",

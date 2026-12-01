@@ -46,18 +46,18 @@ function readRareVehicle(req, res, id, isRare) {
   const { type } = req.body ?? {};
   const model = cleanText(req.body?.model, 80);
   const garageNumber = cleanText(req.body?.garageNumber ?? '', 16);
-  const source = cleanText(req.body?.source, 400);
-  let url;
-  try { url = new URL(source); } catch {
+  const source = cleanText(req.body?.source ?? '', 400);
+  if (source === null || (source && !URL.canParse(source))) {
     res.status(400).json({ error: 'Unesite HTTPS poveznicu na izvor.' });
     return;
   }
+  const url = source ? new URL(source) : null;
   if (typeof id !== 'string' || !zetId.test(id) || typeof isRare !== 'boolean' || !['bus', 'tram'].includes(type) || !model || garageNumber === null ||
-      (garageNumber && !/^[a-z0-9-]+$/i.test(garageNumber)) || url.protocol !== 'https:' || url.username || url.password) {
+      (garageNumber && !/^[a-z0-9-]+$/i.test(garageNumber)) || (url && (url.protocol !== 'https:' || url.username || url.password))) {
     res.sendStatus(400);
     return;
   }
-  return { _id: id, type, model, garageNumber, source: url.href, rare: isRare };
+  return { _id: id, type, model, garageNumber, source: url?.href ?? '', rare: isRare };
 }
 
 export const addRareVehicle = asyncRoute(async (req, res) => {
