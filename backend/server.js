@@ -1,5 +1,6 @@
 import { hasStrongAdminPassword, isDev } from './config/env.js';
 import express from 'express';
+import mongoose from 'mongoose';
 import cors from 'cors';
 import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
@@ -22,6 +23,8 @@ import { staticOptions } from './services/staticAssets.js';
 import { buildHzppQuery, hzppReply } from './services/hzppProxy.js';
 import { parseServiceAlerts } from './services/serviceAlerts.js';
 import { tripDelaySeconds } from './services/tripDelay.js';
+import { resolveServiceDay, tripStopEtas } from './services/tripEta.js';
+import { MAX_WATCHES_PER_DEVICE, checkArrivalWatches, watchExpiry, validEndpoint, validWatchRequest, vapidPublicKey, watchCollection } from './services/arrivalAlerts.js';
 import { getBusFleetEntry } from './services/busRegistrations.js';
 import { readVehicleNotices, recordVehicleReport, validateVehicleReport } from './services/vehicleReports.js';
 import User from './models/User.js';
@@ -724,6 +727,75 @@ rateLimit({ ...reportLimit, limit: 6, keyGenerator: req => req.session.userId })
 app.use('/api/auth', useAuthSession, attachUser, authRoutes);
 app.use('/api', secondLookRoutes);
 
+// Obavijesti "vozilo stiže" (Web Push, vidi services/arrivalAlerts.js). Uređaj je određen svojim push
+// endpointom, pa popis i brisanje traže endpoint u tijelu zahtjeva (ne u URL-u, da ne završi u logovima).
+const pushLimit = { windowMs: 15 * 60 * 1000, standardHeaders: true, legacyHeaders: false };
+const publicWatch = watch => ({
+  id: String(watch._id), stopId: watch.stopId, stopName: watch.stopName, route: watch.route, tripId: watch.tripId,
+  direction: watch.direction, minutes: watch.minutes, expiresAt: watch.expiresAt.getTime()
+});
+
+app.get('/api/push/public-key', asyncRoute(async (req, res) => {
+  const key = await vapidPublicKey().catch(() => null);
+  if (!key) return res.status(503).json({ error: 'Obavijesti trenutačno nisu dostupne.' });
+  res.set('Cache-Control', 'no-cache').json({ publicKey: key });
+}));
+
+app.post('/api/push/watches', requireTrustedOrigin, rateLimit({ ...pushLimit, limit: 30 }), asyncRoute(async (req, res) => {
+  const request = validWatchRequest(req.body);
+  if (!request) return res.status(400).json({ error: 'Neispravan zahtjev.' });
+  if (!(await vapidPublicKey().catch(() => null))) return res.status(503).json({ error: 'Obavijesti trenutačno nisu dostupne.' });
+  const result = await computeStopDepartures('zagreb', request.stopId);
+  if (result.error) return res.status(result.status).json({ error: result.error });
+  const now = Date.now();
+  const departure = result.body.departures.find(item => item.tripId === request.tripId && item.route === request.route);
+  if (!departure || departure.timestamp > now + 2 * 60 * 60 * 1000) return res.status(422).json({ error: 'Ovaj polazak više nije u voznom redu stanice.' });
+  if (departure.timestamp - now <= request.minutes * 60_000) return res.status(422).json({ error: 'Vozilo je već bliže od odabranog vremena.' });
+
+  const collection = await watchCollection();
+  const { endpoint, keys } = request.subscription;
+  const key = { endpoint, stopId: request.stopId, tripId: request.tripId };
+  const existing = await collection.findOne(key);
+  if (!existing && await collection.countDocuments({ endpoint, expiresAt: { $gt: new Date(now) } }) >= MAX_WATCHES_PER_DEVICE) {
+    return res.status(409).json({ error: `Najviše ${MAX_WATCHES_PER_DEVICE} praćenja odjednom. Ukloni neko od postojećih.` });
+  }
+  const watch = await collection.findOneAndUpdate(key, {
+    $set: {
+      keys, minutes: request.minutes, stopName: request.stopName || result.body.stop.name, route: request.route,
+      direction: request.direction, type: request.type, language: request.language, expiresAt: watchExpiry(departure.timestamp, now)
+    },
+    $setOnInsert: { createdAt: new Date(now) }
+  }, { upsert: true, returnDocument: 'after' });
+  res.status(existing ? 200 : 201).json({ watch: publicWatch(watch) });
+}));
+
+app.post('/api/push/watches/list', requireTrustedOrigin, rateLimit({ ...pushLimit, limit: 120 }), asyncRoute(async (req, res) => {
+  const endpoint = validEndpoint(req.body?.endpoint);
+  if (!endpoint) return res.status(400).json({ error: 'Neispravan zahtjev.' });
+  if (!process.env.MONGODB_URI) return res.json({ watches: [] });
+  const collection = await watchCollection();
+  const watches = await collection.find({ endpoint, expiresAt: { $gt: new Date() } }).limit(MAX_WATCHES_PER_DEVICE * 2).toArray();
+  res.set('Cache-Control', 'no-store').json({ watches: watches.map(publicWatch) });
+}));
+
+app.post('/api/push/watches/delete', requireTrustedOrigin, rateLimit({ ...pushLimit, limit: 60 }), asyncRoute(async (req, res) => {
+  const endpoint = validEndpoint(req.body?.endpoint);
+  const id = req.body?.id;
+  if (!endpoint || (id !== undefined && (typeof id !== 'string' || !/^[a-f0-9]{24}$/.test(id)))) return res.status(400).json({ error: 'Neispravan zahtjev.' });
+  const collection = await watchCollection();
+  // Bez id-a brišu se sva praćenja uređaja (npr. kad korisnik ukine dozvolu za obavijesti)
+  await (id ? collection.deleteOne({ _id: new mongoose.Types.ObjectId(id), endpoint }) : collection.deleteMany({ endpoint }));
+  res.sendStatus(204);
+}));
+
+setInterval(() => {
+  if (!gtfsLoaded) return;
+  void checkArrivalWatches(async stopId => {
+    const result = await computeStopDepartures('zagreb', stopId);
+    return result.error ? null : result.body.departures;
+  }).catch(error => console.error('[Arrival alerts]', error.name));
+}, 30_000).unref();
+
 app.get('/api/announcement', asyncRoute(async (req, res) => {
   const audience = req.query.audience === 'hzpp' ? 'hzpp' : 'zet';
   const options = await readDashboardSettings();
@@ -961,17 +1033,60 @@ app.get('/api/vehicle/:vehicleId', asyncRoute(async (req, res) => {
   currentSequence ??= estimateNextStop(stops, vehicle);
   const atStop = reportedSequence !== null &&
     vehicle.currentStatus === GtfsRealtimeBindings.transit_realtime.VehiclePosition.VehicleStopStatus.STOPPED_AT;
+  const withStatus = stops.map(({ id, name, sequence }) => ({
+    id, name, sequence,
+    status: currentSequence === null ? 'unknown' :
+      sequence < currentSequence ? 'passed' :
+        atStop && sequence === currentSequence ? 'current' : 'upcoming'
+  }));
   res.json({
     ...vehicle,
     progressSource: reportedSequence !== null ? 'live' : currentSequence !== null ? 'estimated' : 'unavailable',
-    stops: stops.map(({ id, name, sequence }) => ({
-      id, name, sequence,
-      status: currentSequence === null ? 'unknown' :
-        sequence < currentSequence ? 'passed' :
-          atStop && sequence === currentSequence ? 'current' : 'upcoming'
-    }))
+    stops: currentSequence === null ? withStatus : tripEtas(vehicle, withStatus, realtime)
   });
 }));
+
+// Procjena dolaska na stanice koje vozilo još nije prošlo (vidi services/tripEta.js)
+const tripIndexCache = new WeakMap();
+function tripScheduleSeconds(data, tripId, stops) {
+  let indexes = tripIndexCache.get(data.trips);
+  if (!indexes) tripIndexCache.set(data.trips, indexes = new Map(data.trips.map((trip, index) => [String(trip.trip_id), index])));
+  const tripIndex = indexes.get(String(tripId));
+  const seconds = new Map();
+  if (tripIndex === undefined || !(data.stopTimesByStop instanceof Map)) return seconds;
+  for (const stop of stops) {
+    const entries = data.stopTimesByStop.get(stop.id);
+    if (!entries) continue;
+    for (let index = 0; index < entries.length; index += 3) {
+      if (entries[index] === tripIndex && entries[index + 2] === stop.sequence) { seconds.set(stop.sequence, entries[index + 1]); break; }
+    }
+  }
+  return seconds;
+}
+
+function tripEtas(vehicle, stops, realtime) {
+  const tripId = String(vehicle.tripId ?? '').trim();
+  const upcoming = stops.filter(stop => stop.status !== 'passed');
+  const seconds = tripScheduleSeconds(gtfsData, tripId, upcoming);
+  const reference = seconds.get(upcoming[0]?.sequence);
+  if (reference === undefined) return stops.map(stop => ({ ...stop, eta: null, etaSource: null }));
+  const now = Date.now();
+  const today = zagrebDateParts(new Date(now));
+  const dayResolvers = [today, addCalendarDays(today, -1)].map(date => daySeconds => {
+    const wall = new Date(Date.UTC(date.year, date.month - 1, date.day) + daySeconds * 1000);
+    return zagrebTimeToEpoch({
+      year: wall.getUTCFullYear(), month: wall.getUTCMonth() + 1, day: wall.getUTCDate(),
+      hour: wall.getUTCHours(), minute: wall.getUTCMinutes(), second: wall.getUTCSeconds()
+    });
+  });
+  return tripStopEtas({
+    stops,
+    scheduled: resolveServiceDay(seconds, reference, dayResolvers, now),
+    stopUpdate: stopId => realtime.tripUpdatesByStop.get(`${tripId}:${stopId}`),
+    tripDelay: realtime.delayByTrip.get(tripId) ?? vehicle.delaySeconds ?? null,
+    now
+  });
+}
 
 // Stanice na kojima staje putovanje
 app.get('/api/:cityId/trip/:tripId/stops', (req, res) => {
@@ -1013,19 +1128,23 @@ function activeServicesFor(data, date) {
 
 // Polasci sa stanice
 app.get('/api/:cityId/stop/:stopId/departures', asyncRoute(async (req, res) => {
-  const { cityId, stopId } = req.params;
+  const result = await computeStopDepartures(req.params.cityId, req.params.stopId);
+  if (result.error) return res.status(result.status).json({ error: result.error });
+  res.json(result.body);
+}));
+
+const LIVE_MATCH_WINDOW_MS = 3 * 60 * 60 * 1000;
+
+/** Polasci sa stanice (vozni red, uživo i procjena); koriste ga API i obavijesti o dolasku vozila. */
+async function computeStopDepartures(cityId, stopId) {
   const data = cityId === 'hzpp' ? hzppData : cityId === 'beograd' ? beogradData : gtfsData;
   const loaded = cityId === 'hzpp' ? hzppLoaded : cityId === 'beograd' ? beogradLoaded : gtfsLoaded;
 
-  if (!['zagreb', 'hzpp', 'beograd'].includes(cityId)) return res.status(404).json({ error: 'Mreža nije pronađena' });
-  if (!loaded) {
-    return res.status(503).json({ error: 'GTFS podaci nisu učitani' });
-  }
+  if (!['zagreb', 'hzpp', 'beograd'].includes(cityId)) return { status: 404, error: 'Mreža nije pronađena' };
+  if (!loaded) return { status: 503, error: 'GTFS podaci nisu učitani' };
 
   const stop = data.stopsById.get(stopId);
-  if (!stop) {
-    return res.status(404).json({ error: 'Stanica nije pronađena' });
-  }
+  if (!stop) return { status: 404, error: 'Stanica nije pronađena' };
 
   const now = Date.now();
   const dateKey = date => `${date.year}${String(date.month).padStart(2, '0')}${String(date.day).padStart(2, '0')}`;
@@ -1061,11 +1180,15 @@ app.get('/api/:cityId/stop/:stopId/departures', asyncRoute(async (req, res) => {
 
       let timestamp = scheduledAt;
       let source = 'scheduled';
+      // Ista vožnja može biti u voznom redu i danas i jučer (isti trip_id); podatak uživo pripada samo
+      // primjerku čije je planirano vrijeme blizu predviđenog, inače bi jučerašnji primjerak dobio "kašnjenje" od 24 h
       if (stopUpdate && stopUpdate.scheduleRelationship !== 7) {
         if (stopUpdate.timestamp !== null && Number.isFinite(stopUpdate.timestamp)) {
-          timestamp = stopUpdate.timestamp;
-          source = 'live';
-        } else if (stopUpdate.delay !== null && Number.isFinite(Number(stopUpdate.delay))) {
+          if (Math.abs(stopUpdate.timestamp - scheduledAt) <= LIVE_MATCH_WINDOW_MS) {
+            timestamp = stopUpdate.timestamp;
+            source = 'live';
+          }
+        } else if (stopUpdate.delay !== null && Number.isFinite(Number(stopUpdate.delay)) && Math.abs(Number(stopUpdate.delay)) * 1000 <= LIVE_MATCH_WINDOW_MS) {
           timestamp = scheduledAt + Number(stopUpdate.delay) * 1000;
           source = 'live';
         }
@@ -1105,7 +1228,7 @@ app.get('/api/:cityId/stop/:stopId/departures', asyncRoute(async (req, res) => {
   }
   departures.sort((a, b) => a.timestamp - b.timestamp);
   const ymd = dateKey(today);
-  res.json({
+  return { body: {
     stop: {
       id: stop.stop_id,
       name: stop.stop_name,
@@ -1120,8 +1243,8 @@ app.get('/api/:cityId/stop/:stopId/departures', asyncRoute(async (req, res) => {
       : realtime
         ? 'ZET ne šalje predviđanje za svako stajalište; Procjena uživo koristi lokaciju vozila, ostalo je po rasporedu.'
         : 'Prikazan je službeni vozni red.'
-  });
-}));
+  } };
+}
 
 const journeyStopsCache = new Map();
 app.get('/hzpp-api/journey-stops', heavyLimiter, asyncRoute(async (req, res) => {

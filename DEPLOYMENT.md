@@ -74,6 +74,19 @@ U Cloudflare WAF-u dodajte rate limit po IP adresi na `starts_with(http.request.
 
 Kad su prijava ili registracija uključene, produkcija zahtijeva `MONGODB_URI`, `SESSION_SECRET` i `PASSWORD_PEPPER`. Postavite zasebne tajne od najmanje 32 znaka. Za postojeće račune zadržite pepper s kojim su hashirane njihove lozinke. Nakon pokretanja provjerite da db.users.getIndexes() prikazuje createdAt TTL indeks od 86400 sekundi s filtrom emailVerified: false. Za Gemini koristite zaseban ključ ograničen na Gemini API i provjerite postavke potrošnje. Postavite točan HTTPS origin aplikacije u `APP_ORIGIN`, HTTPS adresu u `APP_BASE_URL` i SMTP s TLS-om. Za prijavu lozinkom, registraciju i zahtjev za resetiranje lozinke postavite produkcijski Turnstile ključ i tajnu. Turnstile hostname mora biti konfigurirani javni HTTPS host aplikacije. Instalirana aplikacija dohvaća widget s tog hosta, pa na uređajima provjerite novi build prije objave. Stare email poveznice s tokenom u queryju treba zamijeniti novim poveznicama.
 
+### Obavijesti "vozilo stiže" (Web Push)
+
+Korisnik na stanici klikne zvono uz polazak i odabere koliko minuta prije dolaska želi obavijest. Obavijest stiže
+i kad je stranica zatvorena (Chrome, Edge, Firefox, Samsung Internet; na iPhoneu samo kad je Transitly dodan na
+početni zaslon, iOS 16.4+). Praćenja su u kolekciji `arrival_watches` (TTL indeks ih sam briše), a poslužitelj ih
+provjerava svakih 30 sekundi.
+
+- Ništa nije obavezno postaviti: bez `VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY` poslužitelj pri prvom korištenju
+  generira par ključeva i sprema ga u MongoDB (`push_settings`), pa preživi restart i deploy.
+- Ako ključeve postaviš ručno (`npx web-push generate-vapid-keys`), nemoj ih kasnije mijenjati: promjena ključa
+  poništava sve postojeće pretplate (korisnici moraju ponovno uključiti obavijest).
+- Bez `MONGODB_URI` obavijesti nisu dostupne (zvono javlja da obavijesti trenutačno nisu dostupne).
+
 ## 🔐 Generiranje sigurnih tajni
 
 Pokrenite ovu komandu **DVAPUT** (jednom za SESSION_SECRET, jednom za PASSWORD_PEPPER):

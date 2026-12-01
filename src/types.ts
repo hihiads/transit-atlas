@@ -131,6 +131,10 @@ export interface VehicleProfile extends Vehicle {
     name: string;
     sequence: number;
     status: 'passed' | 'current' | 'upcoming' | 'unknown';
+    /** Procijenjeni dolazak (epoch ms) za stanice koje vozilo još nije prošlo */
+    eta?: number | null;
+    /** live: ZET-ovo predviđanje ili kašnjenje uživo; estimated: kašnjenje procijenjeno iz voznog reda; scheduled: vozni red */
+    etaSource?: 'live' | 'estimated' | 'scheduled' | 'skipped' | null;
   }[];
 }
 

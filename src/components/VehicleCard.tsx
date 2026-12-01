@@ -3,9 +3,11 @@ import { useAuth } from '../contexts/AuthContext';
 import { reportVehicle } from '../services/auth';
 import DelayBadge from './DelayBadge';
 import RareVehicleFollows from './RareVehicleFollows';
+import NextStops from './NextStops';
 import VehicleIdentifiers from './VehicleIdentifiers';
 import { relativeUpdateTime, t } from '../services/i18n';
 import { Vehicle } from '../types';
+import { vehicleLowFloor } from '../services/lowFloor';
 
 interface VehicleCardProps {
   vehicle: Vehicle;
@@ -23,6 +25,7 @@ export default function VehicleCard({ vehicle, onClose, onViewProfile, onRequire
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState('');
   const [reported, setReported] = useState(false);
+  const lowFloor = vehicleLowFloor(vehicle);
 
   async function submitReport(event: FormEvent) {
     event.preventDefault();
@@ -84,14 +87,17 @@ export default function VehicleCard({ vehicle, onClose, onViewProfile, onRequire
         </div>
 
         <div className="space-y-2 md:space-y-3">
+          <NextStops vehicle={vehicle} />
           <VehicleIdentifiers vehicle={vehicle} />
           {vehicle.rare && vehicle.zetId && <RareVehicleFollows vehicleId={vehicle.zetId} onRequireLogin={onRequireLogin} />}
 
-          {vehicle.lowFloor && (
-            <div className="flex items-center text-sm text-green-700">
-              <svg className="w-5 h-5 mr-2" fill="currentColor" viewBox="0 0 20 20">
-                <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
-              </svg>{t("Niskopodni pristup")}</div>
+          {lowFloor && (
+            <div className={`flex items-center gap-2 text-sm ${lowFloor === 'none' ? 'text-slate-600' : 'text-green-700'}`}>
+              <svg className="size-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="11" cy="4" r="1.6" fill="currentColor" stroke="none" /><path d="M11 7.5v6h5l2.5 5" /><path d="M11 10.5h4.5" /><path d="M8.2 11.2a5 5 0 1 0 6.6 6.3" />
+              </svg>
+              {lowFloor === 'full' ? t("Niskopodno vozilo") : lowFloor === 'partial' ? t("Djelomično niskopodno (srednja vrata)") : t("Visokopodno vozilo (stepenice)")}
+            </div>
           )}
 
           {vehicle.source === 'realtime' && vehicle.delaySeconds != null && (

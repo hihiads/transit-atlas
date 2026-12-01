@@ -29,6 +29,7 @@ import { useVehicleIconStyle } from './services/vehicleIconStyle';
 import VehicleIconPicker from './components/VehicleIconPicker';
 import StopNextDepartures from './components/StopNextDepartures';
 import { distanceMeters, walkingMinutes } from './services/geo';
+import { isStepFree } from './services/lowFloor';
 
 function App() {
   const { user } = useAuth();
@@ -74,6 +75,7 @@ function App() {
   const [vehicleIconStyle, setVehicleIconStyle] = useVehicleIconStyle();
   const { favorites, toggleLine: toggleFavoriteLine, toggleStop: toggleFavoriteStop } = useFavorites();
   const [onlyFavorites, setOnlyFavorites] = useState(() => localStorage.getItem('transit-only-favorites') === '1');
+  const [onlyLowFloor, setOnlyLowFloor] = useState(() => localStorage.getItem('transit-only-low-floor') === '1');
 
   useEffect(() => {
     const checkTrackedDepartures = () => {
@@ -331,8 +333,13 @@ function App() {
       filtered = filtered.filter(v => favorites.lines.includes(v.line));
     }
 
+    // Samo vozila u koja se ulazi bez stepenica (niskopodna ili djelomično niskopodna)
+    if (onlyLowFloor) {
+      filtered = filtered.filter(isStepFree);
+    }
+
     return filtered;
-  }, [vehicles, selectedType, selectedLine, onlyFavorites, favorites.lines]);
+  }, [vehicles, selectedType, selectedLine, onlyFavorites, favorites.lines, onlyLowFloor]);
 
   const selectedTripId = selectedVehicle?.tripId ?? null;
   useEffect(() => {
@@ -343,6 +350,18 @@ function App() {
       .catch(() => { if (!controller.signal.aborted) setTripStops([]); });
     return () => controller.abort();
   }, [selectedCity, selectedTripId, showSelectedRoute]);
+
+  // Poveznica /?stop=ID (npr. iz obavijesti "vozilo stiže") otvara stanicu čim se stanice učitaju
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const stopId = params.get('stop');
+    if (!stopId || !stops.length) return;
+    const stop = stops.find(item => item.id === stopId);
+    params.delete('stop');
+    const query = params.toString();
+    window.history.replaceState(null, '', `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`);
+    if (stop) openFavoriteStop(stop);
+  }, [stops]);
 
   if (loading || transitDataLoading) {
     return (
@@ -386,6 +405,8 @@ function App() {
     favoriteStops: favorites.stops,
     onlyFavorites,
     onOnlyFavoritesChange: (value: boolean) => { setOnlyFavorites(value); localStorage.setItem('transit-only-favorites', value ? '1' : '0'); },
+    onlyLowFloor,
+    onOnlyLowFloorChange: (value: boolean) => { setOnlyLowFloor(value); localStorage.setItem('transit-only-low-floor', value ? '1' : '0'); },
     onToggleFavoriteLine: toggleFavoriteLine,
     onFavoriteStopSelect: openFavoriteStop,
   };
@@ -530,7 +551,7 @@ function App() {
               </button>
               </div>
             </div>
-            <StopNextDepartures key={`${selectedCity.id}:${selectedStop.id}`} cityId={selectedCity.id} stopId={selectedStop.id} />
+            <StopNextDepartures key={`${selectedCity.id}:${selectedStop.id}`} cityId={selectedCity.id} stopId={selectedStop.id} stopName={selectedStop.name} />
             <button
               onClick={event => {
                 reportActivity(event.nativeEvent);

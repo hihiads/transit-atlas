@@ -15,6 +15,8 @@ interface FilterPanelProps {
   favoriteStops: Stop[];
   onlyFavorites: boolean;
   onOnlyFavoritesChange: (value: boolean) => void;
+  onlyLowFloor: boolean;
+  onOnlyLowFloorChange: (value: boolean) => void;
   onToggleFavoriteLine: (line: string) => void;
   onFavoriteStopSelect: (stop: Stop) => void;
   compact?: boolean;
@@ -23,6 +25,17 @@ interface FilterPanelProps {
 const chipBase = 'rounded-lg px-2.5 py-1.5 text-sm font-semibold transition-colors';
 const chipOff = 'bg-gray-100 text-slate-800 hover:bg-slate-200';
 const chipOn = 'bg-teal-700 text-white shadow-sm';
+
+function WheelchairIcon() {
+  return (
+    <svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="11" cy="4" r="1.6" fill="currentColor" stroke="none" />
+      <path d="M11 7.5v6h5l2.5 5" />
+      <path d="M11 10.5h4.5" />
+      <path d="M8.2 11.2a5 5 0 1 0 6.6 6.3" />
+    </svg>
+  );
+}
 
 function StarIcon({ filled }: { filled: boolean }) {
   return (
@@ -108,6 +121,8 @@ export default function FilterPanel({
   favoriteStops,
   onlyFavorites,
   onOnlyFavoritesChange,
+  onlyLowFloor,
+  onOnlyLowFloorChange,
   onToggleFavoriteLine,
   onFavoriteStopSelect,
   compact = false
@@ -157,6 +172,11 @@ export default function FilterPanel({
                 className={`min-h-10 min-w-0 flex-auto rounded-xl px-2 text-xs font-semibold transition-colors ${selectedType === option.value ? chipOn : chipOff}`}>{option.label}</button>
             ))}
           </div>
+          <button type="button" onClick={() => onOnlyLowFloorChange(!onlyLowFloor)} aria-pressed={onlyLowFloor}
+            aria-label={t("Samo niskopodna vozila")} title={t("Samo niskopodna vozila")}
+            className={`grid size-10 shrink-0 place-items-center rounded-xl transition-colors ${onlyLowFloor ? chipOn : chipOff}`}>
+            <WheelchairIcon />
+          </button>
           <button type="button" onClick={toggleFavorites} aria-pressed={favoritesActive}
             aria-label={t("Samo omiljene linije")} title={t("Samo omiljene linije")}
             className={`grid size-10 shrink-0 place-items-center rounded-xl transition-colors ${favoritesActive ? 'bg-amber-400 text-black' : chipOff}`}>
@@ -200,6 +220,11 @@ export default function FilterPanel({
               <StarIcon filled={favoritesActive} />
             </button>
           </div>
+          <button type="button" onClick={() => onOnlyLowFloorChange(!onlyLowFloor)} aria-pressed={onlyLowFloor}
+            className={`mt-2 inline-flex min-h-10 items-center gap-2 ${chipBase} ${onlyLowFloor ? chipOn : chipOff}`}>
+            <WheelchairIcon />{t("Samo niskopodna vozila")}
+          </button>
+          {onlyLowFloor && <p className="mt-1.5 text-xs leading-snug text-slate-600">{t("Prikazani su niskopodni tramvaji (TMK 2100 samo na srednjim vratima) i svi autobusi. Tramvaji nepoznatog modela su skriveni.")}</p>}
         </div>
 
         <div>

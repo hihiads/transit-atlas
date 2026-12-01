@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Vehicle, VehicleProfile } from '../types';
 import VehicleIdentifiers from './VehicleIdentifiers';
 import { api } from '../api';
+import { etaClock, etaLabel } from './NextStops';
 
 interface VehicleProfileModalProps {
   vehicle: Vehicle;
@@ -92,6 +93,8 @@ export default function VehicleProfileModal({ vehicle, onClose }: VehicleProfile
                   <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 pb-3">
                     <span className="font-medium">{stop.name}</span>
                     {stop.status !== 'unknown' && <span className={`text-xs ${stop.status === 'passed' ? 'text-slate-500' : 'font-semibold text-teal-800'}`}>{stopLabels[stop.status]}</span>}
+                    {stop.status === 'upcoming' && stop.eta != null && <span className="text-xs tabular-nums text-slate-700">{stop.etaSource === 'live' ? '' : '≈ '}{etaClock(stop.eta)} · {etaLabel(stop.eta)}</span>}
+                    {stop.etaSource === 'skipped' && <span className="text-xs font-semibold text-red-700">{t("Ne staje")}</span>}
                   </div>
                 </li>
               ))}
