@@ -68,6 +68,38 @@ html[data-theme='dark'] .leaflet-control-attribution { background:rgba(20,30,42,
 html[data-theme='dark'] .leaflet-control-attribution a { color:#7dd3fc !important; }
 html[data-theme='dark'] .leaflet-control-zoom a { background:#17212d !important; color:#e2e8f0 !important; border-color:#344252 !important; }
 html[data-theme='dark'] .leaflet-popup-content-wrapper, html[data-theme='dark'] .leaflet-popup-tip { background:#17212d; color:#e2e8f0; }
+html[data-theme='dark'] .leaflet-container a.leaflet-popup-close-button { color:#cbd5e1; }
+html[data-theme='dark'] .leaflet-container a.leaflet-popup-close-button:hover { color:#fff; }
+
+/* Placeholderi: Tailwindov zadani gray-400 ima kontrast samo 2,5:1 na bijeloj pozadini */
+input::placeholder, textarea::placeholder { color:#6b7280; opacity:1; }
+
+/* Tamni način: pastelne pozadine postaju tamne, a tekstovi u bojama svjetlije nijanse. Pozadine i tekstovi
+   mijenjaju se zajedno, pa tekst nikad ne ostane svijetao na svijetloj ili taman na tamnoj podlozi. */
+html[data-theme='dark'] .bg-slate-100, html[data-theme='dark'] [class~="hover:bg-slate-100"]:hover { background-color:#202c39 !important; }
+html[data-theme='dark'] .bg-slate-200, html[data-theme='dark'] .bg-gray-200, html[data-theme='dark'] [class~="hover:bg-slate-200"]:hover { background-color:#2a3846 !important; }
+html[data-theme='dark'] [class~="hover:bg-slate-50"]:hover, html[data-theme='dark'] [class~="hover:bg-gray-50"]:hover, html[data-theme='dark'] [class~="hover:bg-gray-100"]:hover { background-color:#202c39 !important; }
+html[data-theme='dark'] .bg-blue-50 { background-color:#172a46 !important; }
+html[data-theme='dark'] .bg-blue-100 { background-color:#1c3358 !important; }
+html[data-theme='dark'] .bg-sky-50 { background-color:#10304a !important; }
+html[data-theme='dark'] .bg-sky-100 { background-color:#143a5a !important; }
+html[data-theme='dark'] .bg-teal-50 { background-color:#12302f !important; }
+html[data-theme='dark'] .bg-teal-100 { background-color:#174140 !important; }
+html[data-theme='dark'] .bg-amber-100, html[data-theme='dark'] .bg-yellow-50, html[data-theme='dark'] .bg-yellow-100,
+html[data-theme='dark'] [class~="hover:bg-amber-50"]:hover, html[data-theme='dark'] [class~="hover:bg-amber-100"]:hover { background-color:#4a3818 !important; }
+html[data-theme='dark'] .bg-emerald-100, html[data-theme='dark'] .bg-green-50, html[data-theme='dark'] .bg-green-100 { background-color:#174232 !important; }
+html[data-theme='dark'] .bg-red-50, html[data-theme='dark'] .bg-red-100, html[data-theme='dark'] .bg-rose-100 { background-color:#4a2530 !important; }
+html[data-theme='dark'] .text-blue-600, html[data-theme='dark'] .text-blue-700, html[data-theme='dark'] .text-blue-800, html[data-theme='dark'] .text-blue-900,
+html[data-theme='dark'] [class~="hover:text-blue-700"]:hover { color:#93c5fd !important; }
+html[data-theme='dark'] .text-sky-900, html[data-theme='dark'] .text-sky-950 { color:#bae6fd !important; }
+html[data-theme='dark'] .text-teal-700, html[data-theme='dark'] .text-teal-800 { color:#5eead4 !important; }
+html[data-theme='dark'] .text-amber-500, html[data-theme='dark'] .text-amber-700, html[data-theme='dark'] .text-amber-800,
+html[data-theme='dark'] .text-amber-900, html[data-theme='dark'] .text-amber-950 { color:#fcd34d !important; }
+html[data-theme='dark'] .text-yellow-800, html[data-theme='dark'] .text-yellow-900 { color:#fde047 !important; }
+html[data-theme='dark'] .text-emerald-800, html[data-theme='dark'] .text-emerald-900 { color:#6ee7b7 !important; }
+html[data-theme='dark'] .text-green-600, html[data-theme='dark'] .text-green-700, html[data-theme='dark'] .text-green-800, html[data-theme='dark'] .text-green-900 { color:#86efac !important; }
+html[data-theme='dark'] .text-red-600, html[data-theme='dark'] .text-red-700, html[data-theme='dark'] .text-red-800, html[data-theme='dark'] .text-red-900 { color:#fca5a5 !important; }
+html[data-theme='dark'] .text-rose-800 { color:#fda4af !important; }
 
 /* Markeri vozila: slika vozila + broj linije ispod. Veličinu daje --vs (postavlja VehicleScaleController),
    smjer daju --rot, --flip i --ext (postavlja applyVehiclePose). */
@@ -105,5 +137,5 @@ html[data-theme='dark'] .leaflet-popup-content-wrapper, html[data-theme='dark'] 
 .vehicle-marker-ready .vm { transition: --rot 0.7s ease, --flip 0.7s ease, --ext 0.7s ease; }
 @media (prefers-reduced-motion: reduce) { .vehicle-marker-ready .vm { transition: none; } }
 .rare-marker .vehicle-marker-img { filter: drop-shadow(0 0 2px #d97706) drop-shadow(0 0 4px #d97706) drop-shadow(0 2px 3px rgba(0, 0, 0, 0.45)); }
-.rare-marker .vehicle-marker-line { background: #d97706; border-color: #fff; }
+.rare-marker .vehicle-marker-line { background: #b45309; border-color: #fff; }
 .rare-marker .vehicle-marker-unknown { outline: 3px solid #d97706; outline-offset: 2px; filter: none; }

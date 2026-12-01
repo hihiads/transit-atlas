@@ -319,12 +319,12 @@ export default function SchedulePanel({ cityId, initialStopId, onClose, onRequir
                     </div>
                     <div className="flex-1">
                       <div className="font-medium">{route.longName}</div>
-                      <div className="text-sm text-gray-500">
+                      <div className="text-sm text-gray-600">
                         {route.type === 'bus' ? t("Autobus") : t("Tramvaj")}
                       </div>
                     </div>
                   </button>
-                  <button onClick={() => toggleFavorite(route.id, 'route')} aria-label={favoriteRoutes.includes(route.id) ? t("Ukloni iz omiljenih linija") : t("Dodaj u omiljene linije")} title={user ? t("Omiljena linija") : t("Prijavite se za spremanje omiljenih linija")} className="rounded-lg px-3 py-2 text-xl text-amber-500 hover:bg-amber-50">
+                  <button onClick={() => toggleFavorite(route.id, 'route')} aria-label={favoriteRoutes.includes(route.id) ? t("Ukloni iz omiljenih linija") : t("Dodaj u omiljene linije")} title={user ? t("Omiljena linija") : t("Prijavite se za spremanje omiljenih linija")} className="rounded-lg px-3 py-2 text-xl text-amber-700 hover:bg-amber-50">
                     {favoriteRoutes.includes(route.id) ? '★' : '☆'}
                   </button>
                 </div>
@@ -358,10 +358,10 @@ export default function SchedulePanel({ cityId, initialStopId, onClose, onRequir
                   }`}>
                   <button onClick={() => setSelectedStop(stop.id)} className="min-w-0 flex-1 p-2 text-left">
                     <div className="font-medium">{stop.name}</div>
-                    {stop.code && <div className="text-sm text-gray-500">{t("Kod:") + " "}{stop.code}</div>}
-                    {stop.wheelchairAccessible && <div className="mt-1 text-xs text-green-600">{t("♿ Pristupačno")}</div>}
+                    {stop.code && <div className="text-sm text-gray-600">{t("Kod:") + " "}{stop.code}</div>}
+                    {stop.wheelchairAccessible && <div className="mt-1 text-xs text-green-700">{t("♿ Pristupačno")}</div>}
                   </button>
-                  <button onClick={() => toggleFavorite(stop.id, 'stop')} aria-label={favoriteStops.includes(stop.id) ? t("Ukloni iz omiljenih stanica") : t("Dodaj u omiljene stanice")} title={user ? t("Omiljena stanica") : t("Prijavite se za spremanje omiljenih stanica")} className="rounded-lg px-3 py-2 text-xl text-amber-500 hover:bg-amber-50">
+                  <button onClick={() => toggleFavorite(stop.id, 'stop')} aria-label={favoriteStops.includes(stop.id) ? t("Ukloni iz omiljenih stanica") : t("Dodaj u omiljene stanice")} title={user ? t("Omiljena stanica") : t("Prijavite se za spremanje omiljenih stanica")} className="rounded-lg px-3 py-2 text-xl text-amber-700 hover:bg-amber-50">
                     {favoriteStops.includes(stop.id) ? '★' : '☆'}
                   </button>
                 </div>

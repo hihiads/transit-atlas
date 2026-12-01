@@ -22,7 +22,7 @@ interface FilterPanelProps {
 
 const chipBase = 'rounded-lg px-2.5 py-1.5 text-sm font-semibold transition-colors';
 const chipOff = 'bg-gray-100 text-slate-800 hover:bg-slate-200';
-const chipOn = 'bg-teal-600 text-white shadow-sm';
+const chipOn = 'bg-teal-700 text-white shadow-sm';
 
 function StarIcon({ filled }: { filled: boolean }) {
   return (

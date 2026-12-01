@@ -132,7 +132,7 @@ function StopMarkers({ stops, onStopClick }: { stops: Stop[]; onStopClick: (stop
                 <div className="text-xs text-gray-500">{t("Kod:") + " "}{stop.code}</div>
               )}
               {stop.wheelchairAccessible && (
-                <div className="text-xs text-green-600 mt-1">{t("♿ Pristupačno")}</div>
+                <div className="text-xs text-green-700 mt-1">{t("♿ Pristupačno")}</div>
               )}
             </div>
           </Popup>
