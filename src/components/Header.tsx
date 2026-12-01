@@ -11,6 +11,8 @@ interface HeaderProps {
   onAuthClick: () => void;
   loginEnabled: boolean;
   registrationEnabled: boolean;
+  /** Dok status prijave nije poznat, gumb za prijavu se ne prikazuje (da ne treptne pa nestane) */
+  authReady?: boolean;
   menuOpen: boolean;
   onMenuToggle: () => void;
   menuContent: ReactNode;
@@ -26,6 +28,7 @@ export default function Header({
   onAuthClick,
   loginEnabled,
   registrationEnabled,
+  authReady = true,
   menuOpen,
   onMenuToggle,
   menuContent,
@@ -102,7 +105,7 @@ export default function Header({
               <button onClick={openDeleteDialog} className="hidden rounded-xl border border-white/15 px-2.5 py-2 text-xs font-semibold underline underline-offset-2 transition hover:bg-white/10 sm:block">{t("Obriši račun")}</button>
               <button onClick={logout} className="rounded-xl border border-white/15 px-3 py-2 text-xs font-semibold transition hover:bg-white/10 sm:text-sm">{t("Odjava")}</button>
             </div>
-          ) : (loginEnabled || registrationEnabled) ? (
+          ) : authReady && (loginEnabled || registrationEnabled) ? (
             <button onClick={onAuthClick} className="rounded-xl bg-[#a9f0d1] px-3 py-2 text-xs font-bold text-[#102638] shadow-sm transition hover:bg-[#c3f6df] sm:px-4 sm:text-sm">
               {loginEnabled ? t("Prijava") : t("Registracija")}
             </button>

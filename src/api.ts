@@ -8,6 +8,20 @@ export interface AuthStatus {
   authenticationActive: boolean;
 }
 
+// public/early.js već je počeo dohvaćati gradove i vozila dok se glavna skripta preuzimala; ovdje se ti odgovori koriste jednom
+interface EarlyRequests { at: number; cities?: Promise<Response | null>; vehicles?: Promise<Response | null> }
+
+async function fetchEarly(kind: 'cities' | 'vehicles', url: string) {
+  const early = (window as unknown as { __transitlyEarly?: EarlyRequests }).__transitlyEarly;
+  const pending = early?.[kind];
+  if (early && pending && Date.now() - early.at < 30_000) {
+    delete early[kind];
+    const response = await pending;
+    if (response?.ok) return response;
+  }
+  return fetch(url);
+}
+
 export const api = {
   async getAuthStatus(): Promise<AuthStatus> {
     const res = await fetch(`${API_ROOT}/auth/status`);
@@ -15,13 +29,13 @@ export const api = {
     return res.json();
   },
   async getCities(): Promise<City[]> {
-    const res = await fetch(`${API_ROOT}/cities`);
+    const res = await fetchEarly('cities', `${API_ROOT}/cities`);
     if (!res.ok) throw new Error(t("Nije moguće učitati gradove"));
     return res.json();
   },
 
   async getVehicles(cityId: string): Promise<VehicleResponse> {
-    const res = await fetch(`${API_ROOT}/vehicles/${cityId}`);
+    const res = cityId === 'zagreb' ? await fetchEarly('vehicles', `${API_ROOT}/vehicles/${cityId}`) : await fetch(`${API_ROOT}/vehicles/${cityId}`);
     if (!res.ok) throw new Error(t("Nije moguće učitati vozila"));
     return res.json();
   },

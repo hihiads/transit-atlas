@@ -21,6 +21,7 @@ interface MapViewProps {
   darkMode?: boolean;
   vehicleIconStyle?: VehicleIconStyle;
   selectedStop?: Stop | null;
+  selectedVehicleId?: string | null;
   userLocation?: [number, number];
   onVehicleClick: (vehicle: Vehicle) => void;
   onStopClick: (stop: Stop) => void;
@@ -142,6 +143,38 @@ function StopMarkers({ stops, onStopClick }: { stops: Stop[]; onStopClick: (stop
   );
 }
 
+/**
+ * Crta samo vozila u vidnom polju (uz rezervu). Pri udaljenom prikazu su vidljiva sva vozila, ali pri
+ * zumiranju DOM i React rade s dijelom od ~340 markera, što je glavni trošak prvog crtanja karte.
+ */
+function VehicleMarkers({ vehicles, headings, selectedId, onClick }: {
+  vehicles: Vehicle[];
+  headings: HeadingTracker;
+  selectedId: string | null;
+  onClick: (vehicle: Vehicle) => void;
+}) {
+  const map = useMap();
+  const [bounds, setBounds] = useState(() => map.getBounds().pad(0.6));
+  useMapEvents({ moveend: () => setBounds(map.getBounds().pad(0.6)) });
+  const visible = useMemo(
+    () => vehicles.filter(vehicle => vehicle.id === selectedId || bounds.contains([vehicle.lat, vehicle.lon])),
+    [vehicles, bounds, selectedId]
+  );
+  return (
+    <>
+      {visible.map(vehicle => (
+        <VehicleMarker
+          key={vehicle.id}
+          vehicle={vehicle}
+          bearing={headings.get(vehicle.id)}
+          showPopup={vehicle.id === selectedId}
+          onClick={onClick}
+        />
+      ))}
+    </>
+  );
+}
+
 export default function MapView({
   vehicles,
   stops,
@@ -154,6 +187,7 @@ export default function MapView({
   darkMode = false,
   vehicleIconStyle = 'basic',
   selectedStop = null,
+  selectedVehicleId = null,
   userLocation,
   onVehicleClick,
   onStopClick,
@@ -230,14 +264,7 @@ export default function MapView({
       {showStops && <StopMarkers stops={stops} onStopClick={onStopClick} />}
 
       {/* Vozila */}
-      {vehicles.map((vehicle) => (
-        <VehicleMarker
-          key={vehicle.id}
-          vehicle={vehicle}
-          bearing={headings.current.get(vehicle.id)}
-          onClick={onVehicleClick}
-        />
-      ))}
+      <VehicleMarkers vehicles={vehicles} headings={headings.current} selectedId={selectedVehicleId} onClick={onVehicleClick} />
     </MapContainer>
     </div>
   );

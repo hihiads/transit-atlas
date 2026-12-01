@@ -9,10 +9,12 @@ import { applyVehiclePose, vehicleIcon } from './vehicleIcon';
 interface VehicleMarkerProps {
   vehicle: Vehicle;
   bearing: number | null;
+  /** Skočni prozor se stvara samo za odabrano vozilo (ne za svih ~340), jer je izrada skupa */
+  showPopup?: boolean;
   onClick: (vehicle: Vehicle) => void;
 }
 
-function VehicleMarker({ vehicle, bearing, onClick }: VehicleMarkerProps) {
+function VehicleMarker({ vehicle, bearing, showPopup = false, onClick }: VehicleMarkerProps) {
   const map = useMap();
   const markerRef = useRef<L.Marker>(null);
   // Pozicija koju Marker dobiva ostaje ista; dalje je glatko pomičemo sami (markerMotion)
@@ -37,6 +39,13 @@ function VehicleMarker({ vehicle, bearing, onClick }: VehicleMarkerProps) {
     return () => cancelAnimationFrame(frame);
   }, [icon, bearing, vehicle.type]);
 
+  // Popup nastaje tek nakon klika, pa ga treba i otvoriti
+  useEffect(() => {
+    if (!showPopup) return;
+    const frame = requestAnimationFrame(() => markerRef.current?.openPopup());
+    return () => cancelAnimationFrame(frame);
+  }, [showPopup]);
+
   const typeLabel = vehicle.type === 'tram' ? t("Tramvaj") : vehicle.type === 'bus' ? t("Autobus") : t("Vozilo");
 
   return (
@@ -46,23 +55,25 @@ function VehicleMarker({ vehicle, bearing, onClick }: VehicleMarkerProps) {
       icon={icon}
       title={`${typeLabel} linije ${vehicle.line}, smjer ${vehicle.direction}`}
       alt={`${typeLabel} linije ${vehicle.line}`}
-      eventHandlers={{ click: () => onClick(vehicle) }}
+      eventHandlers={{ click: () => { onClick(vehicle); markerRef.current?.openPopup(); } }}
     >
-      <Popup>
-        <div className="p-2">
-          <div className="font-bold text-lg">{t("Linija") + " "}{vehicle.line}</div>
-          <div className="text-xs font-medium text-gray-500">{vehicle.type === 'tram' ? t("Tramvaj") : vehicle.type === 'bus' ? t("Autobus") : t("Tip vozila nije dostupan")}</div>
-          <div className="text-sm text-gray-600">{vehicle.direction}</div>
-          {vehicle.rare && <div className="font-semibold text-amber-800">{t("Rijetko vozilo")}</div>}
-          {vehicle.garageNumber && (
-            <div className="text-xs text-gray-500 mt-1">{t("Vozilo:") + " "}{vehicle.garageNumber}
+      {showPopup && (
+        <Popup>
+          <div className="p-2">
+            <div className="font-bold text-lg">{t("Linija") + " "}{vehicle.line}</div>
+            <div className="text-xs font-medium text-gray-500">{vehicle.type === 'tram' ? t("Tramvaj") : vehicle.type === 'bus' ? t("Autobus") : t("Tip vozila nije dostupan")}</div>
+            <div className="text-sm text-gray-600">{vehicle.direction}</div>
+            {vehicle.rare && <div className="font-semibold text-amber-800">{t("Rijetko vozilo")}</div>}
+            {vehicle.garageNumber && (
+              <div className="text-xs text-gray-500 mt-1">{t("Vozilo:") + " "}{vehicle.garageNumber}
+              </div>
+            )}
+            <div className="text-xs text-gray-600 mt-1">
+              {relativeUpdateTime(vehicle.lastUpdate)}
             </div>
-          )}
-          <div className="text-xs text-gray-600 mt-1">
-            {relativeUpdateTime(vehicle.lastUpdate)}
           </div>
-        </div>
-      </Popup>
+        </Popup>
+      )}
     </Marker>
   );
 }

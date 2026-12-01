@@ -17,6 +17,8 @@ import adminRoutes from './routes/admin.js';
 import { zetVehicleId } from './services/zetFleet.js';
 import { servedStopIds as computeServedStopIds } from './services/servedStops.js';
 import { sendStaticJson } from './services/staticJson.js';
+import { simplifyShape } from './services/simplifyShape.js';
+import { staticOptions } from './services/staticAssets.js';
 import { buildHzppQuery, hzppReply } from './services/hzppProxy.js';
 import { parseServiceAlerts } from './services/serviceAlerts.js';
 import { tripDelaySeconds } from './services/tripDelay.js';
@@ -895,7 +897,8 @@ async function buildShapeResponse(data, filePath) {
       id,
       routeId,
       color: data.routesById.get(routeId)?.route_color || null,
-      coordinates: points
+      // Pojednostavljeno (do 4 m odstupanja): isti izgled na karti, ali ~3 puta manji odgovor
+      coordinates: simplifyShape(points)
     };
   });
   if (!shapes.length) console.warn(`[GTFS Static] shapes.txt: nema trasa (datoteka ${existsSync(filePath) ? 'postoji' : 'nedostaje u arhivi'})`);
@@ -1265,7 +1268,7 @@ async function proxyHzpp(req, res) {
 }
 app.get('/hzpp-api/stations', apiLimiter, proxyHzpp);
 app.get('/hzpp-api/journeys-with-details/busInfo', apiLimiter, proxyHzpp);
-app.use('/hzpp', express.static(hzppDist));
+app.use('/hzpp', express.static(hzppDist, staticOptions));
 app.get('/hzpp/*', (req, res) => {
   const indexPath = join(hzppDist, 'index.html');
   if (!existsSync(indexPath)) return res.status(503).send('HŽPP prikaz nije izgrađen. Pokrenite npm run build.');
@@ -1286,7 +1289,7 @@ app.get('/auth/turnstile', helmet.contentSecurityPolicy({
   res.sendFile(indexPath);
 });
 app.get(['/', '/index.html'], redirectAdminHome);
-app.use(express.static(frontendDist));
+app.use(express.static(frontendDist, staticOptions));
 app.get('/', (req, res) => {
   const indexPath = join(frontendDist, 'index.html');
   if (!existsSync(indexPath)) {

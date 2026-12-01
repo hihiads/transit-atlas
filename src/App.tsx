@@ -1,5 +1,5 @@
 import { t } from './services/i18n';
-import { useState, useEffect, useMemo } from 'react';
+import { lazy, Suspense, useState, useEffect, useMemo } from 'react';
 import MapView from './components/MapView';
 import SiteAnnouncement from './components/SiteAnnouncement';
 import Header from './components/Header';
@@ -7,9 +7,10 @@ import LanguageSelect from './components/LanguageSelect';
 import FilterPanel from './components/FilterPanel';
 import VehicleSearch from './components/VehicleSearch';
 import VehicleCard from './components/VehicleCard';
-import VehicleProfileModal from './components/VehicleProfileModal';
-import SchedulePanel from './components/SchedulePanel';
-import AuthModal from './components/Auth/AuthModal';
+// Prozori koji se otvaraju tek na zahtjev korisnika ne ulaze u početnu skriptu
+const VehicleProfileModal = lazy(() => import('./components/VehicleProfileModal'));
+const SchedulePanel = lazy(() => import('./components/SchedulePanel'));
+const AuthModal = lazy(() => import('./components/Auth/AuthModal'));
 import { api, AuthStatus } from './api';
 import { useAuth } from './contexts/AuthContext';
 import { Vehicle, City, Route, Stop, TransitShape } from './types';
@@ -59,7 +60,8 @@ function App() {
   const [locationMessage, setLocationMessage] = useState('');
   const [nearestDistance, setNearestDistance] = useState<number | null>(null);
   const [authStatus, setAuthStatus] = useState<AuthStatus>({ loginEnabled: true, registrationEnabled: true, authenticationActive: true });
-  const [authStatusLoading, setAuthStatusLoading] = useState(true);
+  // Status prijave ne blokira prikaz karte; gumb za prijavu pojavi se kad je poznat (inače bi treptao)
+  const [authReady, setAuthReady] = useState(false);
 
   useEffect(() => {
     if (['/verify-email', '/reset-password'].includes(window.location.pathname)) setShowAuthModal(true);
@@ -107,7 +109,7 @@ function App() {
   }, [user]);
 
   useEffect(() => {
-    api.getAuthStatus().then(setAuthStatus).catch(() => {}).finally(() => setAuthStatusLoading(false));
+    api.getAuthStatus().then(setAuthStatus).catch(() => {}).finally(() => setAuthReady(true));
     const refreshAuthStatus = () => api.getAuthStatus().then(setAuthStatus).catch(() => {});
     const interval = window.setInterval(refreshAuthStatus, 30000);
     window.addEventListener('focus', refreshAuthStatus);
@@ -162,7 +164,11 @@ function App() {
         setError(t("Nije moguće učitati podatke o vozilima"));
         setVehicles([]);
       })
-      .finally(() => { if (!cancelled) setTransitDataLoading(false); });
+      .finally(() => {
+        if (cancelled) return;
+        setTransitDataLoading(false);
+        startSecondaryLoads();
+      });
 
     let routeRetry: number | undefined;
     const scheduleRoutesRetry = () => {
@@ -184,7 +190,6 @@ function App() {
         if (!cancelled && routeRetry === undefined) scheduleRoutesRetry();
       }
     };
-    void loadRoutes();
 
     let stopsRetry: number | undefined;
     const scheduleStopsRetry = () => {
@@ -208,13 +213,30 @@ function App() {
         if (!cancelled && stopsRetry === undefined) scheduleStopsRetry();
       }
     };
-    void loadStops();
 
     setStops([]);
 
-    api.getShapes(selectedCity.id)
-      .then(response => setShapes(response.shapes))
-      .catch(() => setShapes([]));
+    // Linije su mali odgovor pa idu odmah nakon vozila; stajališta i trase (najveći odgovor) tek kad je karta nacrtana,
+    // da ne preuzimaju propusnost vozilima i ne blokiraju prvi prikaz.
+    const whenIdle = (task: () => void) => {
+      const idle = window.requestIdleCallback as typeof window.requestIdleCallback | undefined;
+      if (idle) idle.call(window, task, { timeout: 1500 });
+      else window.setTimeout(task, 300);
+    };
+    const loadShapes = () => {
+      api.getShapes(selectedCity.id)
+        .then(response => { if (!cancelled) setShapes(response.shapes); })
+        .catch(() => { if (!cancelled) setShapes([]); });
+    };
+    const startSecondaryLoads = () => {
+      if (cancelled) return;
+      void loadRoutes();
+      whenIdle(() => {
+        if (cancelled) return;
+        void loadStops();
+        whenIdle(loadShapes);
+      });
+    };
 
     // Osvježi podatke svakih 10 sekundi; dok je tab skriven preskačemo, a pri povratku odmah osvježimo
     const refreshVehicles = () => {
@@ -322,7 +344,7 @@ function App() {
     return () => controller.abort();
   }, [selectedCity, selectedTripId, showSelectedRoute]);
 
-  if (loading || authStatusLoading || transitDataLoading) {
+  if (loading || transitDataLoading) {
     return (
       <div className="transit-loader-page"><TransitLoadingAnimation mode="tram" label={t("Učitavam ZET i Transitly podatke…")} /></div>
     );
@@ -392,6 +414,7 @@ function App() {
         onAuthClick={() => setShowAuthModal(true)}
         loginEnabled={authStatus.loginEnabled}
         registrationEnabled={authStatus.registrationEnabled}
+        authReady={authReady}
         menuOpen={showMapMenu}
         onMenuToggle={() => { setShowMapMenu(!showMapMenu); setShowVehicleSearch(false); }}
         searchOpen={showVehicleSearch}
@@ -454,7 +477,7 @@ function App() {
           <div className="absolute left-14 right-3 top-2 z-[999] md:hidden">
             <FilterPanel compact {...filterPanelProps} />
           </div>
-        {selectedCity.status === 'active' ? <MapView vehicles={filteredVehicles} stops={showStops ? stops : []} shapes={shapes} center={mapCenter} zoom={mapZoom} userLocation={userLocation} showStops={showStops} selectedRouteIds={showSelectedRoute ? selectedRouteIds : []} routeStops={showSelectedRoute ? tripStops : []} darkMode={darkMode} vehicleIconStyle={vehicleIconStyle} selectedStop={selectedStop} onVehicleClick={setSelectedVehicle} onStopClick={(stop) => { setNearestDistance(null); setSelectedStop(stop); }} /> : <div className="flex h-full w-full items-center justify-center bg-gray-100"><div className="max-w-md p-8 text-center"><div className="mb-2 text-2xl font-bold text-gray-800">{selectedCity.name}</div><div className="mb-4 text-gray-600">{t("Podaci uživo trenutno nisu dostupni za ovaj grad.")}</div><div className="text-sm text-gray-500">{t("Uskoro ćemo dodati podršku za više gradova.")}</div></div></div>}
+        {selectedCity.status === 'active' ? <MapView vehicles={filteredVehicles} stops={showStops ? stops : []} shapes={shapes} center={mapCenter} zoom={mapZoom} userLocation={userLocation} showStops={showStops} selectedRouteIds={showSelectedRoute ? selectedRouteIds : []} routeStops={showSelectedRoute ? tripStops : []} darkMode={darkMode} vehicleIconStyle={vehicleIconStyle} selectedStop={selectedStop} selectedVehicleId={selectedVehicle?.id ?? null} onVehicleClick={setSelectedVehicle} onStopClick={(stop) => { setNearestDistance(null); setSelectedStop(stop); }} /> : <div className="flex h-full w-full items-center justify-center bg-gray-100"><div className="max-w-md p-8 text-center"><div className="mb-2 text-2xl font-bold text-gray-800">{selectedCity.name}</div><div className="mb-4 text-gray-600">{t("Podaci uživo trenutno nisu dostupni za ovaj grad.")}</div><div className="text-sm text-gray-500">{t("Uskoro ćemo dodati podršku za više gradova.")}</div></div></div>}
         </div>
       </div>
       {selectedVehicle && (
@@ -472,7 +495,7 @@ function App() {
         />
       )}
       {profileVehicle && (
-        <VehicleProfileModal key={profileVehicle.id} vehicle={profileVehicle} onClose={() => setProfileVehicle(null)} />
+        <Suspense fallback={null}><VehicleProfileModal key={profileVehicle.id} vehicle={profileVehicle} onClose={() => setProfileVehicle(null)} /></Suspense>
       )}
 
       {selectedStop && (
@@ -520,16 +543,16 @@ function App() {
       )}
 
       {showSchedule && (
-        <SchedulePanel
+        <Suspense fallback={<div className="fixed inset-0 z-[1500] flex items-center justify-center bg-white"><TransitLoadingAnimation mode="bus" label={t("Učitavam linije i stanice…")} /></div>}><SchedulePanel
           cityId={selectedCity.id}
           initialStopId={selectedStop?.id}
           onClose={() => setShowSchedule(false)}
           onRequireLogin={() => setShowAuthModal(true)}
-        />
+        /></Suspense>
       )}
 
       {showAuthModal && (
-        <AuthModal onClose={() => setShowAuthModal(false)} loginEnabled={authStatus.loginEnabled} registrationEnabled={authStatus.registrationEnabled} />
+        <Suspense fallback={null}><AuthModal onClose={() => setShowAuthModal(false)} loginEnabled={authStatus.loginEnabled} registrationEnabled={authStatus.registrationEnabled} /></Suspense>
       )}
       <CookieNotice />
       <InstallAppPrompt />

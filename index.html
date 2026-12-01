@@ -3,6 +3,9 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="transitly-api" content="%VITE_API_URL%" />
+    <script src="/early.js"></script>
+    <link rel="preload" as="image" href="/vehicle-icons/zet-tram.webp" type="image/webp" />
     <title>Transitly – ZET autobusi i tramvaji uživo u Zagrebu</title>
     <meta name="description" content="Interaktivna karta ZET autobusa i tramvaja u Zagrebu. Provjerite položaje vozila uživo kad ih ZET objavi, linije, stajališta i polaske." />
     <meta name="robots" content="index, follow, max-image-preview:large" />
@@ -26,7 +29,9 @@
   </head>
   <body>
     <div id="root">
-      <main>
+      <!-- Animacija se prikazuje čim stigne CSS, prije nego što se preuzme skripta; React je zamijeni istom animacijom -->
+      <div class="transit-loader-page"><div class="transit-loader" role="status" aria-busy="true"><div class="transit-loader__scene transit-loader__scene--tram" aria-hidden="true"><div class="transit-loader__line"><span class="transit-loader__stop" style="left: 0%"><span class="transit-loader__ring"></span></span><span class="transit-loader__stop" style="left: 25%"><span class="transit-loader__ring"></span></span><span class="transit-loader__stop" style="left: 50%"><span class="transit-loader__ring"></span></span><span class="transit-loader__stop" style="left: 75%"><span class="transit-loader__ring"></span></span><span class="transit-loader__stop" style="left: 100%"><span class="transit-loader__ring"></span></span></div><div class="transit-loader__vehicle"><img src="/vehicle-icons/zet-tram.webp" alt="" width="260" draggable="false" /></div></div><span class="transit-loader__label">Učitavam ZET i Transitly podatke…</span></div></div>
+      <main class="boot-seo">
         <h1>Transitly – javni prijevoz uživo u Zagrebu</h1>
         <p>Na karti pogledajte ZET autobuse i tramvaje, trase linija, stajališta i iduće polaske. Transitly prikazuje položaje vozila uživo kad ih ZET pošalje, a planirane polaske preuzima iz voznog reda.</p>
         <p>Za putovanje vlakom otvorite <a href="/hzpp/">HŽPP polaske, dolaske i kašnjenja</a>. Više o izvorima podataka pročitajte na stranici <a href="/about/">O Transitlyju</a>.</p>
