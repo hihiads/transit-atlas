@@ -72,6 +72,8 @@ Read-Host 'Lozinka za rijetka vozila' -MaskInput | node --input-type=module -e "
 
 Obje postavke unesite u Render Environment ili lokalni `.env` i ponovno pokrenite poslužitelj. Na `/admin` unesite korisničko ime `rijetka-vozila`, lozinku i kod s njegovog računa u Authenticatoru. Taj račun dodaje vozila u postojeći ZET katalog. Puni administrator može ostaviti polje korisničkog imena prazno.
 
+Puni administrator i `rijetka-vozila` u odjeljku **Fotografija vozila** unose ZET ID, model i JPG, PNG ili WebP fotografiju do 1 GB i 50 megapiksela. Učitavanje ide u dijelovima od 4 MiB na privremeni disk. Poslužitelj sprema samo obrađenu WebP sliku bez metapodataka u `dashboard_vehicle_photos` u postojećem MongoDB-u. Puni admin može zamijeniti učitanu fotografiju, a `rijetka-vozila` može dodati prvu. Profil vozila koristi učitanu sliku ili postojeće fotografije modela. Ako se poslužitelj ponovno pokrene tijekom učitavanja, pokrenite novi upload. [Render datotečni sustav](https://render.com/docs/free#local-files-lost-on-redeploy)
+
 U produkciji na transitly.eu, www.transitly.eu i Renderovoj zadanoj domeni provjerite da /admin i /api/admin/settings vraćaju 404. Na admin domenu prijava se omogućuje nakon postavljanja tajne. /api/system/status služi provjeri dostupnosti. Detalji feedova dostupni su nakon prijave u panel.
 
 ### Cloudflare cache i ograničenje za vozila

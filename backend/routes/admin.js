@@ -10,6 +10,7 @@ import { requireAdminAccess } from '../middleware/adminAccess.js';
 import { adminTotp, rareVehiclesTotp } from '../middleware/adminTotp.js';
 import { verifyAdminPassword } from '../utils/crypto.js';
 import dashboardRoutes, { addRareVehicle } from './dashboard.js';
+import { vehiclePhotoUploads } from './vehiclePhotos.js';
 import { auditDashboard } from '../services/dashboard.js';
 import { readAnnouncement, publishAnnouncement, unpublishAnnouncement } from '../services/siteAnnouncement.js';
 
@@ -116,6 +117,7 @@ router.post('/logout', (req, res) => {
   res.clearCookie(cookieName, clearOptions).json({ message: 'Odjavljeni ste.' });
 });
 router.post('/dashboard/rare-vehicles', requireDatabase, addRareVehicle);
+router.use('/vehicle-photo-uploads', vehiclePhotoUploads);
 router.use((_req, res, next) => {
   if (res.locals.adminRole !== 'admin') return res.sendStatus(403);
   next();

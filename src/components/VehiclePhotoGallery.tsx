@@ -1,9 +1,41 @@
+import { useEffect, useState } from 'react';
 import { t } from '../services/i18n';
 import { safeHttpUrl } from '../services/safeUrl';
 import { photosForModel } from '../services/vehiclePhotos';
+import { API_ROOT } from '../services/platform';
 
-export default function VehiclePhotoGallery({ model }: { model: string }) {
-  const photos = photosForModel(model);
+type UploadedPhoto = { model: string; revision: string };
+
+export default function VehiclePhotoGallery({ model, zetId }: { model?: string; zetId?: string }) {
+  const [uploaded, setUploaded] = useState<UploadedPhoto>();
+  const [loading, setLoading] = useState(Boolean(zetId));
+  const url = zetId ? `${API_ROOT}/vehicle-photos/${encodeURIComponent(zetId)}` : undefined;
+
+  useEffect(() => {
+    if (!url) return;
+    const controller = new AbortController();
+    fetch(url, { signal: controller.signal }).then(response => response.ok ? response.json() as Promise<UploadedPhoto> : undefined)
+      .then(photo => {
+        if (!controller.signal.aborted) setUploaded(photo);
+      }).catch(() => {}).finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [url]);
+
+  if (loading) return <p role="status" className="px-3 pb-2 text-xs text-slate-600">{t("Učitavam fotografije…")}</p>;
+  if (uploaded && url) {
+    const imageUrl = `${url}/${encodeURIComponent(uploaded.revision)}.webp`;
+    return <figure className="px-2 pb-2">
+      <a href={imageUrl} target="_blank" rel="noopener noreferrer" aria-label={t("Otvori fotografiju vozila")}>
+        <img src={imageUrl} alt={uploaded.model} decoding="async" onError={() => setUploaded(undefined)}
+          className="aspect-[4/3] w-full rounded-lg bg-slate-100 object-contain" />
+      </a>
+      <figcaption className="px-1 pt-1.5 text-xs text-slate-600">{uploaded.model} · ZET {zetId}</figcaption>
+    </figure>;
+  }
+
+  const photos = photosForModel(model ?? '');
   if (!photos.length) {
     return <p className="px-3 pb-2 text-xs text-slate-600">{t("Fotografije ovog modela još nisu dostupne.")}</p>;
   }

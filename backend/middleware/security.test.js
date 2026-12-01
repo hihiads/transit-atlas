@@ -89,6 +89,7 @@ test('admin requires its own host and an unused authenticator code before issuin
     assert.equal((await send('/api/admin' + path, { headers: { host: 'transitly.test' } })).statusCode, 404);
   }
   assert.equal((await send('/api/admin/announcement', { headers: { ...headers, origin }, method: 'PUT', body: {} })).statusCode, 401);
+  assert.equal((await send('/api/admin/vehicle-photo-uploads', { headers: { ...headers, origin }, body: { id: '554' } })).statusCode, 401);
   assert.equal((await post({ password, code }, 'https://transitly.test')).statusCode, 403);
   assert.equal((await post({ password })).statusCode, 401);
   assert.equal((await post({ password, code: '000000' })).statusCode, 401);

@@ -14,6 +14,7 @@ import { parse } from 'csv-parse/sync';
 import { parse as parseStream } from 'csv-parse';
 import authRoutes from './routes/auth.js';
 import adminRoutes from './routes/admin.js';
+import { publicVehiclePhotos } from './routes/vehiclePhotos.js';
 import { zetVehicleId } from './services/zetFleet.js';
 import { servedStopIds as computeServedStopIds } from './services/servedStops.js';
 import { sendStaticJson } from './services/staticJson.js';
@@ -687,6 +688,7 @@ app.get('/api/vehicles/:cityId', (req, res, next) => {
 }));
 
 app.use('/api', apiLimiter);
+app.use('/api/vehicle-photos', publicVehiclePhotos);
 function useAuthSession(req, res, next) {
   const middleware = getAuthenticationSessionMiddleware();
   return middleware ? middleware(req, res, next) : next();

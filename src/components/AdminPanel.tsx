@@ -2,6 +2,7 @@ import { t } from '../services/i18n';
 import { FormEvent, useEffect, useState } from 'react';
 import AdminAnnouncement from './AdminAnnouncement';
 import AdminOverview from './AdminOverview';
+import AdminVehiclePhoto from './AdminVehiclePhoto';
 import { AdminSection, DashboardBulletins, DashboardControls, DashboardFeedback, DashboardRareVehicleAdd, DashboardRareVehicles, DashboardReports, DashboardSecurity } from './AdminDashboard';
 import { TransitStatusList, type TransitStatus } from './TransitHelp';
 
@@ -165,7 +166,10 @@ export default function AdminPanel() {
             <button disabled={busy} className="mt-5 w-full rounded-lg bg-slate-900 px-4 py-3 text-sm font-semibold text-white hover:bg-slate-700 disabled:opacity-60">{busy ? t("Provjera…") : t("Prijavi se")}</button>
             {message && <p className="mt-4 text-sm text-red-700" role="alert">{message}</p>}
           </form>
-        ) : role === 'rare-vehicles' ? <DashboardRareVehicleAdd request={request} /> : <>
+        ) : role === 'rare-vehicles' ? <div className="space-y-3">
+          <DashboardRareVehicleAdd request={request} />
+          <AdminVehiclePhoto request={request} />
+        </div> : <>
           <nav aria-label={t("Administracija")} className="mb-5 grid grid-cols-2 gap-1 rounded-xl border border-slate-200 bg-white p-1 sm:grid-cols-4">
             {(Object.keys(tabs) as Tab[]).map(name => <button key={name} type="button" aria-pressed={tab === name} onClick={() => { setTab(name); setMessage(''); }}
               className="min-h-11 rounded-lg px-2 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100 aria-pressed:bg-[#102638] aria-pressed:text-white">{t(tabs[name])}</button>)}
@@ -194,6 +198,7 @@ export default function AdminPanel() {
           {tab === 'content' && <>
             <DashboardBulletins request={request} />
             <DashboardRareVehicles request={request} />
+            <AdminVehiclePhoto request={request} />
             <AdminSection title="Postojeća naslovna najava"><AdminAnnouncement request={request} /></AdminSection>
           </>}
           {tab === 'reports' && <><DashboardReports request={request} /><DashboardFeedback request={request} /></>}
