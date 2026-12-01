@@ -52,8 +52,24 @@ function VehicleScaleController() {
     };
     apply(map.getZoom());
     const onZoomAnim = (event: L.ZoomAnimEvent) => apply(event.zoom);
-    const onZoomStart = () => setMotionPaused(true);
-    const onZoomEnd = () => { apply(map.getZoom()); setMotionPaused(false); };
+    let revealTimer = 0;
+    const onZoomStart = () => {
+      setMotionPaused(true);
+      // Pri gustom prikazu markeri se tijekom zumiranja sakrivaju: Leaflet inače svaki od ~300 markera
+      // preračunava u svakom kadru, a to na slabijim Androidima daje 3-5 kadrova u sekundi
+      window.clearTimeout(revealTimer);
+      container.classList.remove('vm-reveal');
+      if (container.classList.contains('vm-dense')) container.classList.add('vm-zooming');
+    };
+    const onZoomEnd = () => {
+      apply(map.getZoom());
+      setMotionPaused(false);
+      if (container.classList.contains('vm-zooming')) {
+        container.classList.remove('vm-zooming');
+        container.classList.add('vm-reveal');
+        revealTimer = window.setTimeout(() => container.classList.remove('vm-reveal'), 260);
+      }
+    };
     map.on('zoomanim', onZoomAnim);
     map.on('zoomstart', onZoomStart);
     map.on('zoomend', onZoomEnd);
@@ -61,6 +77,8 @@ function VehicleScaleController() {
       map.off('zoomanim', onZoomAnim);
       map.off('zoomstart', onZoomStart);
       map.off('zoomend', onZoomEnd);
+      window.clearTimeout(revealTimer);
+      container.classList.remove('vm-zooming', 'vm-reveal');
       setMotionPaused(false);
     };
   }, [map]);
@@ -147,6 +165,11 @@ function StopMarkers({ stops, onStopClick }: { stops: Stop[]; onStopClick: (stop
  * Crta samo vozila u vidnom polju (uz rezervu). Pri udaljenom prikazu su vidljiva sva vozila, ali pri
  * zumiranju DOM i React rade s dijelom od ~340 markera, što je glavni trošak prvog crtanja karte.
  */
+// Iznad ove količine markera u (proširenom) vidnom polju prikaz je "gust": vozila su točkice bez sjene i oznake linije.
+// Dva praga (histereza) sprječavaju treperenje kad broj vozila oscilira oko granice.
+const DENSE_ENTER = 200;
+const DENSE_EXIT = 150;
+
 function VehicleMarkers({ vehicles, headings, selectedId, onClick }: {
   vehicles: Vehicle[];
   headings: HeadingTracker;
@@ -160,6 +183,12 @@ function VehicleMarkers({ vehicles, headings, selectedId, onClick }: {
     () => vehicles.filter(vehicle => vehicle.id === selectedId || bounds.contains([vehicle.lat, vehicle.lon])),
     [vehicles, bounds, selectedId]
   );
+  const count = visible.length;
+  useEffect(() => {
+    const container = map.getContainer();
+    container.classList.toggle('vm-dense', count > (container.classList.contains('vm-dense') ? DENSE_EXIT : DENSE_ENTER));
+  }, [map, count]);
+  useEffect(() => () => map.getContainer().classList.remove('vm-dense'), [map]);
   return (
     <>
       {visible.map(vehicle => (

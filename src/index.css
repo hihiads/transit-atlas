@@ -139,6 +139,16 @@ html[data-theme='dark'] .text-rose-800 { color:#fda4af !important; }
 /* Okretanje slike animira se tek kad je ikona postavljena (klasu dodaje VehicleMarker); zoom se ne animira */
 .vehicle-marker-ready .vm { transition: --rot 0.7s ease, --flip 0.7s ease, --ext 0.7s ease; }
 @media (prefers-reduced-motion: reduce) { .vehicle-marker-ready .vm { transition: none; } }
+/* Gust prikaz (puno vozila u vidnom polju, postavlja MapView): točkice bez slike, sjene i oznake linije.
+   Odabrano vozilo ostaje potpuno. Tijekom zumiranja sloj markera se skriva (display:none preskače preračun stila). */
+.vm-dense .vehicle-marker:not(.vehicle-marker-selected) .vehicle-marker-img:not(.vehicle-marker-unknown),
+.vm-dense .vehicle-marker:not(.vehicle-marker-selected) .vehicle-marker-line { display: none; }
+.vm-dense .vehicle-marker:not(.vehicle-marker-selected) .vm:not(.vm-unknown) .vehicle-marker-glyph { display: block; width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; border-width: 1.5px; box-shadow: none; }
+.vm-dense .vehicle-marker:not(.vehicle-marker-selected) .vm:not(.vm-unknown) .vehicle-marker-glyph::after { display: none; }
+.vm-dense .vehicle-marker:not(.vehicle-marker-selected) .vehicle-marker-unknown { width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; border-width: 1.5px; font-size: 0; box-shadow: none; }
+.vm-zooming .leaflet-marker-pane { display: none; }
+.vm-reveal .leaflet-marker-pane { animation: vm-reveal 0.2s ease-out; }
+@keyframes vm-reveal { from { opacity: 0; } }
 .rare-marker .vehicle-marker-img { filter: drop-shadow(0 0 2px #d97706) drop-shadow(0 0 4px #d97706) drop-shadow(0 2px 3px rgba(0, 0, 0, 0.45)); }
 .rare-marker .vehicle-marker-line { background: #b45309; border-color: #fff; }
 .rare-marker .vehicle-marker-unknown { outline: 3px solid #d97706; outline-offset: 2px; filter: none; }

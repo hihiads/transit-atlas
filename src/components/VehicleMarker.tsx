@@ -46,6 +46,14 @@ function VehicleMarker({ vehicle, bearing, showPopup = false, onClick }: Vehicle
     return () => cancelAnimationFrame(frame);
   }, [showPopup]);
 
+  // Odabrano vozilo ostaje potpuno nacrtano i kad je ostatak karte u gustom prikazu (točkice)
+  useEffect(() => {
+    const element = markerRef.current?.getElement();
+    if (!element) return;
+    element.classList.toggle('vehicle-marker-selected', showPopup);
+    return () => element.classList.remove('vehicle-marker-selected');
+  }, [showPopup, icon]);
+
   const typeLabel = vehicle.type === 'tram' ? t("Tramvaj") : vehicle.type === 'bus' ? t("Autobus") : t("Vozilo");
 
   return (
