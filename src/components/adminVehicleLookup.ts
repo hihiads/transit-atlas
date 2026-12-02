@@ -9,8 +9,10 @@ export interface VehicleLookup {
   source: string;
 }
 type Fields = Omit<VehicleLookup, 'type'>;
+const fields = ['garageNumber', 'model', 'source'] as const;
 
-async function lookupVehicle(request: AdminRequest, id: string, signal: AbortSignal) {
+/** Every vehicle that uses this ZET ID: a tram from the model ranges, a bus from the forum fleet list. */
+export async function lookupVehicle(request: AdminRequest, id: string, signal?: AbortSignal) {
   const found: VehicleLookup[] = [];
   const tramModel = zetTramModel(id);
   if (tramModel) {
@@ -23,13 +25,26 @@ async function lookupVehicle(request: AdminRequest, id: string, signal: AbortSig
   return found;
 }
 
+/** One match is used as is. When a tram and a bus share the number, only the preferred type is used. */
+export function pickVehicle(found: VehicleLookup[], preferredType?: string) {
+  return found.find(item => item.type === preferredType) ?? (found.length === 1 ? found[0] : undefined);
+}
+
+/** The fields to change: only those still empty or holding the previous autofilled value. */
+export function autofillFields(found: VehicleLookup, current: Partial<Fields>, previous: Partial<Fields>) {
+  const next: Partial<VehicleLookup> = { type: found.type };
+  for (const key of fields) {
+    if (found[key] && (!current[key] || current[key] === previous[key])) next[key] = found[key];
+  }
+  return next;
+}
+
 /**
  * Looks up a typed ZET ID and fills the form with the garage number, model and source.
- * A field is only replaced while it is empty or still holds the previous autofilled value,
- * so anything typed by hand is kept.
+ * Anything typed by hand is kept.
  */
 export function useVehicleAutofill(request: AdminRequest, pick: (found: VehicleLookup[]) => VehicleLookup | undefined,
-  apply: (fill: (current: Fields) => Partial<VehicleLookup>, found: VehicleLookup) => void) {
+  apply: (fill: (current: Partial<Fields>) => Partial<VehicleLookup>, found: VehicleLookup) => void) {
   const filled = useRef<Partial<Fields>>({});
   const timer = useRef<number>();
   const active = useRef<AbortController>();
@@ -49,13 +64,7 @@ export function useVehicleAutofill(request: AdminRequest, pick: (found: VehicleL
       if (controller.signal.aborted || !found) return;
       const previous = filled.current;
       filled.current = { garageNumber: found.garageNumber, model: found.model, source: found.source };
-      latest.current.apply(current => {
-        const next: Partial<VehicleLookup> = { type: found.type };
-        for (const key of ['garageNumber', 'model', 'source'] as const) {
-          if (found[key] && (!current[key] || current[key] === previous[key])) next[key] = found[key];
-        }
-        return next;
-      }, found);
+      latest.current.apply(current => autofillFields(found, current, previous), found);
     }, 400);
   };
 }

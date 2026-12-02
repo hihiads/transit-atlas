@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { t } from '../services/i18n';
 import { AdminSection, type AdminRequest } from './AdminDashboard';
-import { useVehicleAutofill } from './adminVehicleLookup';
+import { pickVehicle, useVehicleAutofill } from './adminVehicleLookup';
 
 const endpoint = '/vehicle-photo-uploads';
 const input = 'mt-1 block w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm';
@@ -15,7 +15,7 @@ export default function AdminVehiclePhoto({ request }: { request: AdminRequest }
   const fileInput = useRef<HTMLInputElement>(null);
   const active = useRef<AbortController>();
 
-  const autofill = useVehicleAutofill(request, found => found.length === 1 ? found[0] : undefined,
+  const autofill = useVehicleAutofill(request, found => pickVehicle(found),
     fill => setModel(current => fill({ garageNumber: '', model: current, source: '' }).model ?? current));
 
   useEffect(() => () => active.current?.abort(), []);

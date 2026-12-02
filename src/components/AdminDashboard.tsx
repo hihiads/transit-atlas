@@ -1,5 +1,5 @@
 import { useEffect, useState, type Dispatch, type FormEvent, type ReactNode, type SetStateAction } from 'react';
-import { useVehicleAutofill } from './adminVehicleLookup';
+import { pickVehicle, useVehicleAutofill } from './adminVehicleLookup';
 import { t } from '../services/i18n';
 import { AnnouncementBanner, bulletinKinds, type Bulletin } from './SiteAnnouncement';
 import { feedbackCategories, formatZagreb } from './TransitHelp';
@@ -189,7 +189,7 @@ function RareVehicleForm({ request, draft, setDraft, onSubmit, busy, createOnly 
   createOnly?: boolean;
 }) {
   // When both a tram and a bus use this number, keep the vehicle type already chosen.
-  const autofill = useVehicleAutofill(request, found => found.find(item => item.type === draft.type) ?? (found.length === 1 ? found[0] : undefined),
+  const autofill = useVehicleAutofill(request, found => pickVehicle(found, draft.type),
     fill => setDraft(current => ({ ...current, ...fill(current) })));
   return (
     <form className="grid gap-3 sm:grid-cols-2" onSubmit={event => { event.preventDefault(); onSubmit(); }}>

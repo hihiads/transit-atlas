@@ -12,7 +12,7 @@ import { verifyAdminPassword } from '../utils/crypto.js';
 import dashboardRoutes, { addRareVehicle } from './dashboard.js';
 import { vehiclePhotoUploads } from './vehiclePhotos.js';
 import { auditDashboard } from '../services/dashboard.js';
-import { busFleetSource, getBusFleetEntry } from '../services/busRegistrations.js';
+import { busLookupResult, getBusFleetEntry } from '../services/busRegistrations.js';
 import { readAnnouncement, publishAnnouncement, unpublishAnnouncement } from '../services/siteAnnouncement.js';
 
 import { connectDatabase } from '../config/database.js';
@@ -122,9 +122,7 @@ router.use('/vehicle-photo-uploads', vehiclePhotoUploads);
 // Autofill for the rare-vehicle and photo forms: the bus model from the forum fleet list.
 router.get('/vehicle-lookup/:id', asyncRoute(async (req, res) => {
   if (!/^\d{1,8}$/.test(req.params.id)) return res.sendStatus(400);
-  const bus = await getBusFleetEntry(req.params.id);
-  res.json({ bus: bus && { garageNumber: req.params.id, model: bus.model, depot: bus.depot,
-    registrationNumber: bus.registrationNumber, source: busFleetSource } });
+  res.json({ bus: busLookupResult(req.params.id, await getBusFleetEntry(req.params.id)) });
 }));
 router.use((_req, res, next) => {
   if (res.locals.adminRole !== 'admin') return res.sendStatus(403);

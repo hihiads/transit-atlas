@@ -37,8 +37,9 @@ export function parseBusFleet(html) {
       const row = rowPattern.exec(line);
       if (!row) continue;
       const [, garage, registrationNumber] = row;
+      // Drop the vehicle's history ("- ex Wiener Linien 8853"); the admin catalogue stores at most 80 characters.
       const model = line.slice(row[0].length).split(/\s+[-–—]{2,3}\s+/u).slice(1)
-        .find(part => part && !/^ex\b/i.test(part))?.trim().slice(0, 120) || null;
+        .find(part => part && !/^ex\b/i.test(part))?.split(/\s+[-–—]\s*ex\b/iu)[0].trim().slice(0, 80) || null;
       found = true;
       const previous = fleet.get(garage);
       if (previous && previous.registrationNumber !== registrationNumber) ambiguous.add(garage);
@@ -58,6 +59,12 @@ export function parseBusFleet(html) {
 
   for (const garage of ambiguous) fleet.delete(garage);
   return fleet;
+}
+
+/** The admin autofill answer for one garage number. */
+export function busLookupResult(garage, entry) {
+  return entry ? { garageNumber: garage, model: entry.model, depot: entry.depot,
+    registrationNumber: entry.registrationNumber, source: busFleetSource } : null;
 }
 
 const hour = 3600_000;
