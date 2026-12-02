@@ -16,6 +16,15 @@ export function zetTramIdFor(id) {
   return /^\d{3,4}$/.test(id) ? `10${id}` : null;
 }
 
+// Another run (a second instance starting at the same time) may have inserted it first.
+async function insertMissing(collection, doc) {
+  try {
+    await collection.insertOne(doc);
+  } catch (error) {
+    if (error.code !== 11000) throw error;
+  }
+}
+
 // Tram makers in the Zagreb fleet; a photo with one of these models under a bare number belongs to a tram.
 const tramModel = /\b(?:tatra|tmk|crotram|kon[čc]ar|gt6m|adtranz|duewag)\b/i;
 
@@ -41,7 +50,7 @@ export async function migrateTramIds(db, log = console) {
       moved.skipped.push(`rare ${entry._id}: ${target} already holds another vehicle`);
       continue;
     }
-    if (!existing) await rare.insertOne({ ...entry, _id: target });
+    if (!existing) await insertMissing(rare, { ...entry, _id: target });
     await rare.deleteOne({ _id: entry._id });
     moved.rareVehicles++;
 
@@ -62,11 +71,12 @@ export async function migrateTramIds(db, log = console) {
     if (!target) continue;
     const existing = await photos.findOne({ _id: target }, { projection: { revision: 1 } });
     const photo = await photos.findOne({ _id });
+    if (!photo) continue;
     if (existing && existing.revision !== photo.revision) {
       moved.skipped.push(`photo ${_id}: ${target} already has another photo`);
       continue;
     }
-    if (!existing) await photos.insertOne({ ...photo, _id: target });
+    if (!existing) await insertMissing(photos, { ...photo, _id: target });
     await photos.deleteOne({ _id });
     moved.photos++;
   }
