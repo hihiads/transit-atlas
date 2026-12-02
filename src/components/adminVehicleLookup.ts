@@ -30,11 +30,16 @@ export function pickVehicle(found: VehicleLookup[], preferredType?: string) {
   return found.find(item => item.type === preferredType) ?? (found.length === 1 ? found[0] : undefined);
 }
 
-/** The fields to change: only those still empty or holding the previous autofilled value. */
+/**
+ * The fields to change: only those still empty or holding the previous autofilled value.
+ * An autofilled value the new vehicle lacks is cleared, so a bus's forum link never stays on a tram.
+ */
 export function autofillFields(found: VehicleLookup, current: Partial<Fields>, previous: Partial<Fields>) {
   const next: Partial<VehicleLookup> = { type: found.type };
   for (const key of fields) {
-    if (found[key] && (!current[key] || current[key] === previous[key])) next[key] = found[key];
+    if (found[key] ? !current[key] || current[key] === previous[key] : current[key] && current[key] === previous[key]) {
+      next[key] = found[key];
+    }
   }
   return next;
 }

@@ -78,8 +78,15 @@ async function checkBus(fleet, id, { registrationNumber, depot, model, tram }, e
 
   if (tram) {
     // A Zagreb tram carries the same number: the selected type decides, and the photo form (no type) fills nothing.
-    assert.deepEqual(plain(pickVehicle(found, 'tram')), { type: 'tram', garageNumber: String(id), model: tram, source: '' });
+    const tramFound = pickVehicle(found, 'tram');
+    assert.deepEqual(plain(tramFound), { type: 'tram', garageNumber: String(id), model: tram, source: '' });
     assert.equal(pickVehicle(found), undefined);
+    // Switching the form from "Autobus" to "Tramvaj" clears the forum link the bus filled in.
+    const busFill = { garageNumber: String(id), model, source: busFleetSource };
+    assert.deepEqual(plain(autofillFields(tramFound, busFill, busFill)), { type: 'tram', garageNumber: String(id), model: tram, source: '' });
+    // A link typed by hand stays.
+    const typed = { ...busFill, source: 'https://example.org/tramvaj' };
+    assert.deepEqual(plain(autofillFields(tramFound, typed, busFill)), { type: 'tram', garageNumber: String(id), model: tram });
   } else {
     // Only a bus has this number, so it fills even while "Tramvaj" is selected, and in the photo form.
     assert.equal(found.length, 1);
