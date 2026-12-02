@@ -7,13 +7,13 @@ import type { Vehicle } from '../types';
 
 const VehiclePhotoGallery = lazy(() => import('./VehiclePhotoGallery'));
 
-function VehiclePhotos({ model }: { model: string }) {
+function VehiclePhotos({ model, zetId }: { model?: string; zetId?: string }) {
   const [open, setOpen] = useState(false);
   return (
     <details className="mt-3 rounded-xl border border-slate-200" onToggle={event => setOpen(event.currentTarget.open)}>
-      <summary className="cursor-pointer px-3 py-2.5 text-sm font-semibold">{t("Fotografije modela")}</summary>
+      <summary className="cursor-pointer px-3 py-2.5 text-sm font-semibold">{zetId ? t("Fotografije vozila") : t("Fotografije modela")}</summary>
       {open && <Suspense fallback={<p role="status" className="px-3 pb-2 text-xs text-slate-600">{t("Učitavam fotografije…")}</p>}>
-        <VehiclePhotoGallery model={model} />
+        <VehiclePhotoGallery model={model} zetId={zetId} />
       </Suspense>}
     </details>
   );
@@ -41,6 +41,7 @@ export default function VehicleIdentifiers({ vehicle, showPhotos = false }: { ve
   const id = vehicle.zetId || vehicle.garageNumber;
   const catalogModel = type === 'tram' ? zetTramModel(id) : result?.model;
   const model = vehicle.model || catalogModel;
+  const photoId = vehicle.zetId && /^\d{1,8}$/.test(vehicle.zetId) ? vehicle.zetId : undefined;
   return (
     <>
       <dl className="flex flex-wrap gap-x-3 gap-y-1.5 text-sm text-slate-900 md:gap-x-5 md:gap-y-2">
@@ -63,7 +64,7 @@ export default function VehicleIdentifiers({ vehicle, showPhotos = false }: { ve
           <dd className="break-words">{safeHttpUrl(vehicle.modelSource) ? <a href={safeHttpUrl(vehicle.modelSource)} target="_blank" rel="noopener noreferrer" className="underline">{model}</a> : model}</dd>
         </div>}
       </dl>
-      {showPhotos && model && <VehiclePhotos key={model} model={model} />}
+      {showPhotos && (model || photoId) && <VehiclePhotos key={`${photoId ?? ''}:${model ?? ''}`} model={model ?? undefined} zetId={photoId} />}
     </>
   );
 }
