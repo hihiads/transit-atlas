@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { zetTramModel } from '../services/zetTramModel';
+import { zetTramModel, zetTramNumber } from '../services/zetTramModel';
 import type { AdminRequest } from './AdminDashboard';
 
 export interface VehicleLookup {
@@ -14,18 +14,15 @@ const fields = ['garageNumber', 'model', 'source'] as const;
 /** Every vehicle that uses this ZET ID: a tram from the model ranges, a bus from the forum fleet list. */
 export async function lookupVehicle(request: AdminRequest, id: string, signal?: AbortSignal) {
   const found: VehicleLookup[] = [];
+  // Trams are "10" + garage number (10482), so a bare 482 is only ever a bus.
   const tramModel = zetTramModel(id);
-  if (tramModel) {
-    const number = Number(id);
-    found.push({ type: 'tram', model: tramModel, source: '',
-      garageNumber: String(number >= 100000 && number < 110000 ? number - 100000 : number) });
-  }
+  if (tramModel) found.push({ type: 'tram', model: tramModel, source: '', garageNumber: String(zetTramNumber(id)) });
   const { bus } = await request<{ bus: Fields | null }>(`/vehicle-lookup/${id}`, { signal }).catch(() => ({ bus: null }));
   if (bus) found.push({ type: 'bus', garageNumber: bus.garageNumber, model: bus.model ?? '', source: bus.source });
   return found;
 }
 
-/** One match is used as is. When a tram and a bus share the number, only the preferred type is used. */
+/** One match is used as is; when several match, only the preferred type is used. */
 export function pickVehicle(found: VehicleLookup[], preferredType?: string) {
   return found.find(item => item.type === preferredType) ?? (found.length === 1 ? found[0] : undefined);
 }

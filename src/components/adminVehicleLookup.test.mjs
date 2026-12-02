@@ -38,9 +38,9 @@ const snapshot = [
 ].join('');
 
 const expected = {
-  482: { registrationNumber: 'ZG-6042-KA', depot: 'Dubrava', model: "MAN NL 323 LION'S CITY", tram: 'Tatra T4YU' },
-  382: { registrationNumber: 'ZG-3403-KL', depot: 'Dubrava', model: "MAN NL 323 LION'S CITY", tram: null },
-  341: { registrationNumber: 'ZG-3852-JT', depot: 'Velika Gorica', model: "MAN NL 313 LION'S CITY", tram: 'Tatra KT4YU' }
+  482: { registrationNumber: 'ZG-6042-KA', depot: 'Dubrava', model: "MAN NL 323 LION'S CITY" },
+  382: { registrationNumber: 'ZG-3403-KL', depot: 'Dubrava', model: "MAN NL 323 LION'S CITY" },
+  341: { registrationNumber: 'ZG-3852-JT', depot: 'Velika Gorica', model: "MAN NL 313 LION'S CITY" }
 };
 
 /** The admin API, answered from a parsed fleet the way GET /api/admin/vehicle-lookup/:id answers. */
@@ -59,7 +59,7 @@ function assertSavable(fill) {
   assert.equal(new URL(fill.source).protocol, 'https:');
 }
 
-async function checkBus(fleet, id, { registrationNumber, depot, model, tram }, exact = true) {
+async function checkBus(fleet, id, { registrationNumber, depot, model }, exact = true) {
   const entry = fleet.get(String(id));
   assert.ok(entry, `bus ${id} is on the forum list`);
   assert.equal(entry.depot, depot);
@@ -67,38 +67,33 @@ async function checkBus(fleet, id, { registrationNumber, depot, model, tram }, e
   if (exact) assert.equal(entry.registrationNumber, registrationNumber);
   else assert.match(entry.registrationNumber, /^ZG-\d{3,4}-[A-ZČĆĐŠŽ]{1,2}$/u);
 
+  // A bare number is only ever a bus: trams are "10" + their number.
   const found = await lookupVehicle(adminApi(fleet), String(id));
-  const bus = pickVehicle(found, 'bus');
+  assert.equal(found.length, 1);
+  const bus = found[0];
   assert.deepEqual(plain(bus), { type: 'bus', garageNumber: String(id), model, source: busFleetSource });
   assertSavable(bus);
-
-  // Rare-vehicle form, empty, "Autobus" selected: every field fills.
+  // It fills whichever type is selected, and in the photo form (no type).
+  assert.equal(pickVehicle(found, 'tram'), bus);
+  assert.equal(pickVehicle(found, 'bus'), bus);
+  assert.equal(pickVehicle(found), bus);
   assert.deepEqual(plain(autofillFields(bus, { garageNumber: '', model: '', source: '' }, {})),
     { type: 'bus', garageNumber: String(id), model, source: busFleetSource });
-
-  if (tram) {
-    // A Zagreb tram carries the same number: the selected type decides, and the photo form (no type) fills nothing.
-    const tramFound = pickVehicle(found, 'tram');
-    assert.deepEqual(plain(tramFound), { type: 'tram', garageNumber: String(id), model: tram, source: '' });
-    assert.equal(pickVehicle(found), undefined);
-    // Switching the form from "Autobus" to "Tramvaj" clears the forum link the bus filled in.
-    const busFill = { garageNumber: String(id), model, source: busFleetSource };
-    assert.deepEqual(plain(autofillFields(tramFound, busFill, busFill)), { type: 'tram', garageNumber: String(id), model: tram, source: '' });
-    // A link typed by hand stays.
-    const typed = { ...busFill, source: 'https://example.org/tramvaj' };
-    assert.deepEqual(plain(autofillFields(tramFound, typed, busFill)), { type: 'tram', garageNumber: String(id), model: tram });
-  } else {
-    // Only a bus has this number, so it fills even while "Tramvaj" is selected, and in the photo form.
-    assert.equal(found.length, 1);
-    assert.equal(pickVehicle(found, 'tram').type, 'bus');
-    assert.equal(pickVehicle(found).model, model);
-  }
 }
 
 const offline = parseBusFleet(snapshot);
 
-test('bus 482 (Dubrava) fills from the forum and shares its number with Tatra T4YU 482', () =>
-  checkBus(offline, 482, expected[482]));
+test('482 is bus 482 (Dubrava); tram 482 is 10482 and gets no forum link', async () => {
+  await checkBus(offline, 482, expected[482]);
+  const tram = await lookupVehicle(adminApi(offline), '10482');
+  assert.deepEqual(plain(tram), [{ type: 'tram', garageNumber: '482', model: 'Tatra T4YU', source: '' }]);
+  // Switching the ID from bus 482 to tram 10482 clears the forum link the bus filled in.
+  const busFill = { garageNumber: '482', model: "MAN NL 323 LION'S CITY", source: busFleetSource };
+  assert.deepEqual(plain(autofillFields(tram[0], busFill, busFill)), { type: 'tram', garageNumber: '482', model: 'Tatra T4YU', source: '' });
+  // A link typed by hand stays.
+  assert.deepEqual(plain(autofillFields(tram[0], { ...busFill, source: 'https://example.org/tramvaj' }, busFill)),
+    { type: 'tram', garageNumber: '482', model: 'Tatra T4YU' });
+});
 
 test('bus 382 (Dubrava) fills everywhere and drops its long "ex …" history from the model', async () => {
   await checkBus(offline, 382, expected[382]);
@@ -108,7 +103,8 @@ test('bus 382 (Dubrava) fills everywhere and drops its long "ex …" history fro
     { type: 'bus', garageNumber: '382', source: busFleetSource });
 });
 
-test('bus 341 (Velika Gorica) fills from the forum and shares its number with Tatra KT4YU 341', async () => {
+test('341 is bus 341 (Velika Gorica); tram 341 is 10341', async () => {
+  assert.deepEqual(plain(await lookupVehicle(adminApi(offline), '10341')), [{ type: 'tram', garageNumber: '341', model: 'Tatra KT4YU', source: '' }]);
   await checkBus(offline, 341, expected[341]);
   // Switching the ID from 482 to 341 replaces what autofill wrote for 482.
   const previous = { garageNumber: '482', model: "MAN NL 323 LION'S CITY", source: busFleetSource };

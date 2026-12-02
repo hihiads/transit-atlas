@@ -1,5 +1,5 @@
 import type { Vehicle } from '../types';
-import { zetTramModel } from './zetTramModel';
+import { vehicleTramModel } from './zetTramModel';
 
 /** Niskopodnost vozila: 'full' cijelom duljinom, 'partial' samo dio (npr. srednja vrata), 'none' visokopodno, null nepoznato. */
 export type LowFloorLevel = 'full' | 'partial' | 'none' | null;
@@ -18,7 +18,7 @@ export function lowFloorLevel(type: Vehicle['type'], tramModel: string | null): 
 }
 
 export function vehicleLowFloor(vehicle: Pick<Vehicle, 'type' | 'zetId' | 'garageNumber'>): LowFloorLevel {
-  return lowFloorLevel(vehicle.type, vehicle.type === 'tram' ? zetTramModel(vehicle.zetId || vehicle.garageNumber) : null);
+  return lowFloorLevel(vehicle.type, vehicle.type === 'tram' ? vehicleTramModel(vehicle) : null);
 }
 
 /** Za filtar "niskopodna vozila": vozila u koja se može ući bez stepenica bar na jednim vratima. */

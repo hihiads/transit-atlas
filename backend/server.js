@@ -27,6 +27,7 @@ import { tripDelaySeconds } from './services/tripDelay.js';
 import { resolveServiceDay, tripStopEtas } from './services/tripEta.js';
 import { MAX_WATCHES_PER_DEVICE, checkArrivalWatches, watchExpiry, validEndpoint, validWatchRequest, vapidPublicKey, watchCollection } from './services/arrivalAlerts.js';
 import { getBusFleetEntry } from './services/busRegistrations.js';
+import { migrateStoredTramIds } from './services/zetTramIds.js';
 import { readVehicleNotices, recordVehicleReport, validateVehicleReport } from './services/vehicleReports.js';
 import User from './models/User.js';
 import { auditDashboard, cleanText, dashboardCollection, feedbackCollection, listBulletins, markRareVehicles, readDashboardSettings } from './services/dashboard.js';
@@ -54,6 +55,8 @@ await loadRuntimeSettings();
 if (!hasStrongAdminPassword()) {
   throw new Error('ADMIN_PANEL_PASSWORD mora biti jedinstvena nasumična lozinka od 24 do 256 znakova');
 }
+// Trams stored under a bare garage number (482) move to their ZET ID (10482); see services/zetTramIds.js.
+if (process.env.MONGODB_URI) migrateStoredTramIds().catch(error => console.error('[Tram IDs] Migration failed:', error.name, error.message));
 if (isAuthenticationEnabled()) {
   const missing = missingAuthenticationEnvironment();
   if (missing.length) throw new Error(`Autentifikacija je uključena, ali nedostaju postavke: ${missing.join(', ')}`);

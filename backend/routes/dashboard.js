@@ -6,6 +6,7 @@ import User from '../models/User.js';
 import { addBulletin, auditDashboard, cleanText, dashboardCollection, feedbackCollection, listBulletins, listRareVehicles,
   parseBulletin, readDashboardSettings, saveDashboardSettings } from '../services/dashboard.js';
 import { moderateVehicleNotice, readVehicleNotices } from '../services/vehicleReports.js';
+import { isZetTramId, zetTramIdFor } from '../services/zetTramIds.js';
 
 const router = express.Router();
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
@@ -42,7 +43,7 @@ router.delete('/bulletins/:id', asyncRoute(async (req, res) => {
   res.sendStatus(204);
 }));
 
-function readRareVehicle(req, res, id, isRare) {
+export function readRareVehicle(req, res, id, isRare) {
   const { type } = req.body ?? {};
   const model = cleanText(req.body?.model, 80);
   const garageNumber = cleanText(req.body?.garageNumber ?? '', 16);
@@ -52,6 +53,13 @@ function readRareVehicle(req, res, id, isRare) {
     return;
   }
   const url = source ? new URL(source) : null;
+  // A tram's ZET ID is "10" + its garage number; a bare number such as 482 is the bus 482.
+  if (typeof id === 'string' && zetId.test(id) && ['bus', 'tram'].includes(type) && (type === 'tram') !== isZetTramId(id)) {
+    const tramId = zetTramIdFor(id);
+    res.status(400).json({ error: type === 'bus' ? 'Taj ZET ID pripada tramvaju. Za autobus upišite garažni broj bez 10 ispred.'
+      : tramId ? `ZET ID tramvaja počinje s 10: za tramvaj ${id} upišite ${tramId}.` : 'ZET ID tramvaja počinje s 10, npr. 10482 za tramvaj 482.' });
+    return;
+  }
   if (typeof id !== 'string' || !zetId.test(id) || typeof isRare !== 'boolean' || !['bus', 'tram'].includes(type) || !model || garageNumber === null ||
       (garageNumber && !/^[a-z0-9-]+$/i.test(garageNumber)) || (url && (url.protocol !== 'https:' || url.username || url.password))) {
     res.sendStatus(400);

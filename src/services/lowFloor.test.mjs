@@ -11,7 +11,8 @@ function load(name, modules = {}) {
   runInNewContext(script, { exports, Number, require: id => modules[id] });
   return exports;
 }
-const zetTramModel = load('zetTramModel');
+const zetTramModelModule = load('zetTramModel');
+const zetTramModel = zetTramModelModule;
 const { lowFloorLevel, vehicleLowFloor, isStepFree } = load('lowFloor', { './zetTramModel': zetTramModel });
 
 test('classifies ZET tram models by floor height', () => {
@@ -27,14 +28,32 @@ test('classifies ZET tram models by floor height', () => {
   assert.equal(lowFloorLevel('bus', null), 'full');
 });
 
-test('reads the tram model from the garage number', () => {
-  assert.equal(vehicleLowFloor({ type: 'tram', zetId: '2234' }), 'full');
+test('reads the tram model from the ZET ID, which is 10 + the garage number', () => {
+  assert.equal(vehicleLowFloor({ type: 'tram', zetId: '102234' }), 'full');
+  assert.equal(vehicleLowFloor({ type: 'tram', zetId: '22135' }), 'full');
   assert.equal(vehicleLowFloor({ type: 'tram', zetId: '102105' }), 'partial');
-  assert.equal(vehicleLowFloor({ type: 'tram', zetId: '415' }), 'none');
+  assert.equal(vehicleLowFloor({ type: 'tram', zetId: '10415' }), 'none');
+  assert.equal(vehicleLowFloor({ type: 'tram', zetId: '10315' }), 'none');
+  // Without a ZET ID the garage number is the bare tram number.
   assert.equal(vehicleLowFloor({ type: 'tram', zetId: null, garageNumber: '2405' }), 'full');
   assert.equal(vehicleLowFloor({ type: 'tram', zetId: null }), null);
-  assert.equal(isStepFree({ type: 'tram', zetId: '2105' }), true);
-  assert.equal(isStepFree({ type: 'tram', zetId: '320' }), false);
+  // A bare number is a bus ID, never a tram.
+  assert.equal(vehicleLowFloor({ type: 'tram', zetId: '482' }), null);
+  assert.equal(isStepFree({ type: 'tram', zetId: '102105' }), true);
+  assert.equal(isStepFree({ type: 'tram', zetId: '10320' }), false);
   assert.equal(isStepFree({ type: 'tram', zetId: null }), false);
   assert.equal(isStepFree({ type: 'bus', zetId: null }), true);
+});
+
+test('tells tram ZET IDs from bus IDs', () => {
+  const { zetTramNumber, zetTramModel } = zetTramModelModule;
+  assert.equal(zetTramNumber('10482'), 482);
+  assert.equal(zetTramNumber('102234'), 2234);
+  assert.equal(zetTramNumber('101005'), 1005);
+  assert.equal(zetTramNumber('22100'), 22100);
+  assert.equal(zetTramNumber('22141'), null);
+  for (const bus of ['482', '382', '102', '2234', '1005', '11']) assert.equal(zetTramNumber(bus), null, bus);
+  assert.equal(zetTramModel('10482'), 'Tatra T4YU');
+  assert.equal(zetTramModel('10341'), 'Tatra KT4YU');
+  assert.equal(zetTramModel('482'), null);
 });

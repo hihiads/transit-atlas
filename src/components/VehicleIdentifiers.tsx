@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { api } from '../api';
 import { t } from '../services/i18n';
 import { safeHttpUrl } from '../services/safeUrl';
-import { zetTramModel } from '../services/zetTramModel';
+import { vehicleTramModel } from '../services/zetTramModel';
 import type { Vehicle } from '../types';
 
 const VehiclePhotoGallery = lazy(() => import('./VehiclePhotoGallery'));
@@ -39,7 +39,7 @@ export default function VehicleIdentifiers({ vehicle, showPhotos = false }: { ve
   const result = canLookUp && lookup?.id === liveId ? lookup : undefined;
   const plate = registrationNumber || result?.plate;
   const id = vehicle.zetId || vehicle.garageNumber;
-  const catalogModel = type === 'tram' ? zetTramModel(id) : result?.model;
+  const catalogModel = type === 'tram' ? vehicleTramModel(vehicle) : result?.model;
   const model = vehicle.model || catalogModel;
   const photoId = vehicle.zetId && /^\d{1,8}$/.test(vehicle.zetId) ? vehicle.zetId : undefined;
   return (
