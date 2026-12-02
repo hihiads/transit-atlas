@@ -1,4 +1,5 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type Dispatch, type FormEvent, type ReactNode, type SetStateAction } from 'react';
+import { useVehicleAutofill } from './adminVehicleLookup';
 import { t } from '../services/i18n';
 import { AnnouncementBanner, bulletinKinds, type Bulletin } from './SiteAnnouncement';
 import { feedbackCategories, formatZagreb } from './TransitHelp';
@@ -179,16 +180,20 @@ interface RareVehicle {
 const emptyRareVehicle = { id: '', type: 'tram', model: '', garageNumber: '', source: '', rare: true };
 const rareVehiclesPath = '/dashboard/rare-vehicles';
 
-function RareVehicleForm({ draft, setDraft, onSubmit, busy, createOnly }: {
+function RareVehicleForm({ request, draft, setDraft, onSubmit, busy, createOnly }: {
+  request: AdminRequest;
   draft: typeof emptyRareVehicle;
-  setDraft: (draft: typeof emptyRareVehicle) => void;
+  setDraft: Dispatch<SetStateAction<typeof emptyRareVehicle>>;
   onSubmit: () => void;
   busy: boolean;
   createOnly?: boolean;
 }) {
+  // When both a tram and a bus use this number, keep the vehicle type already chosen.
+  const autofill = useVehicleAutofill(request, found => found.find(item => item.type === draft.type) ?? (found.length === 1 ? found[0] : undefined),
+    fill => setDraft(current => ({ ...current, ...fill(current) })));
   return (
     <form className="grid gap-3 sm:grid-cols-2" onSubmit={event => { event.preventDefault(); onSubmit(); }}>
-      <label className="text-sm">ZET ID<input className={input} inputMode="numeric" pattern="[0-9]{1,8}" required value={draft.id} onChange={event => setDraft({ ...draft, id: event.target.value })} /></label>
+      <label className="text-sm">ZET ID<input className={input} inputMode="numeric" pattern="[0-9]{1,8}" required value={draft.id} onChange={event => { setDraft({ ...draft, id: event.target.value }); autofill(event.target.value.trim()); }} /></label>
       <label className="text-sm">{t("Vrsta vozila")}<select className={input} value={draft.type} onChange={event => setDraft({ ...draft, type: event.target.value })}>
         <option value="tram">{t("Tramvaj")}</option><option value="bus">{t("Autobus")}</option>
       </select></label>
@@ -219,7 +224,7 @@ export function DashboardRareVehicleAdd({ request }: { request: AdminRequest }) 
   }
 
   return <AdminSection title="Dodaj rijetko vozilo" open>
-    <RareVehicleForm draft={draft} setDraft={setDraft} busy={busy} createOnly onSubmit={() => void addVehicle()} />
+    <RareVehicleForm request={request} draft={draft} setDraft={setDraft} busy={busy} createOnly onSubmit={() => void addVehicle()} />
     <Result message={message} />
   </AdminSection>;
 }
@@ -230,7 +235,7 @@ export function DashboardRareVehicles({ request }: { request: AdminRequest }) {
   const [draft, setDraft] = useState(emptyRareVehicle);
   const [today, setToday] = useState(false);
   return <AdminSection title="Rijetka vozila i ispravci">
-    <RareVehicleForm draft={draft} setDraft={setDraft} busy={panel.busy}
+    <RareVehicleForm request={request} draft={draft} setDraft={setDraft} busy={panel.busy}
       onSubmit={() => void panel.act(() => request(path + '/' + encodeURIComponent(draft.id), edit('PUT', draft)))} />
     <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
       <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={today} onChange={event => setToday(event.target.checked)} />{t("Samo danas zabilježena")}</label>

@@ -1,6 +1,7 @@
 import { fetchFeed } from './gtfsArchive.js';
 
-const source = new URL('https://autobusi.org/forum/index.php?topic=3819.0');
+export const busFleetSource = 'https://autobusi.org/forum/index.php?topic=3819.0';
+const source = new URL(busFleetSource);
 const depotPosts = [
   ['29388', 'Podsused'],
   ['29389', 'Dubrava'],

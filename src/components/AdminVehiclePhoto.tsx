@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { t } from '../services/i18n';
 import { AdminSection, type AdminRequest } from './AdminDashboard';
+import { useVehicleAutofill } from './adminVehicleLookup';
 
 const endpoint = '/vehicle-photo-uploads';
 const input = 'mt-1 block w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm';
@@ -13,6 +14,9 @@ export default function AdminVehiclePhoto({ request }: { request: AdminRequest }
   const [message, setMessage] = useState('');
   const fileInput = useRef<HTMLInputElement>(null);
   const active = useRef<AbortController>();
+
+  const autofill = useVehicleAutofill(request, found => found.length === 1 ? found[0] : undefined,
+    fill => setModel(current => fill({ garageNumber: '', model: current, source: '' }).model ?? current));
 
   useEffect(() => () => active.current?.abort(), []);
 
@@ -58,7 +62,7 @@ export default function AdminVehiclePhoto({ request }: { request: AdminRequest }
   return <AdminSection title="Fotografija vozila" open>
     <form className="space-y-3" onSubmit={upload}>
       <fieldset className="grid gap-3 sm:grid-cols-2" disabled={progress !== undefined}>
-        <label className="text-sm">{t("ZET ID")}<input className={input} inputMode="numeric" pattern="[0-9]{1,8}" required value={id} onChange={event => setId(event.target.value)} /></label>
+        <label className="text-sm">{t("ZET ID")}<input className={input} inputMode="numeric" pattern="[0-9]{1,8}" required value={id} onChange={event => { setId(event.target.value); autofill(event.target.value.trim()); }} /></label>
         <label className="text-sm">{t("Model")}<input className={input} maxLength={80} required value={model} onChange={event => setModel(event.target.value)} /></label>
         <label className="text-sm sm:col-span-2">{t("Fotografija vozila")}
           <input ref={fileInput} className={input} type="file" accept="image/jpeg,image/png,image/webp" required onChange={event => setFile(event.target.files?.[0])} />
