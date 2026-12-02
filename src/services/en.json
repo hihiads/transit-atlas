@@ -805,5 +805,8 @@
   "Na iPhoneu obavijesti rade kad Transitly dodaš na početni zaslon: Dijeli → Dodaj na početni zaslon, pa otvori Transitly s početnog zaslona.": "On iPhone, alerts work once Transitly is on your Home Screen: Share → Add to Home Screen, then open Transitly from there.",
   "Javi mi kad je linija {0} ({1}, {2}) udaljena:": "Notify me when line {0} ({1}, {2}) is:",
   "Javit ću ti kad je {0} {1} ({2}) {3} min od stanice, i kad je stranica zatvorena.": "I'll notify you when {0} {1} ({2}) is {3} min from the stop, even if the page is closed.",
-  "Vozilo stiže za manje od {0} min.": "The vehicle arrives in less than {0} min."
+  "Vozilo stiže za manje od {0} min.": "The vehicle arrives in less than {0} min.",
+  "Linije ovog dana": "Routes this day",
+  "Podaci o vozilu nisu dostupni.": "Vehicle details are not available.",
+  "Model": "Model"
 }

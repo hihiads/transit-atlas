@@ -1,12 +1,61 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api } from '../api';
 import { locale, t } from '../services/i18n';
+import { zetTramModel } from '../services/zetTramModel';
 import type { VehicleHistoryDay } from '../types';
+import { VehiclePhotos } from './VehicleIdentifiers';
 
 const time = new Intl.DateTimeFormat(locale, {
   timeZone: 'Europe/Zagreb', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
 });
 const types = { all: 'Sve', bus: 'Autobusi', tram: 'Tramvaji' } as const;
+
+type HistoryVehicle = VehicleHistoryDay['vehicles'][number];
+type FleetEntry = { registrationNumber: string | null; depot: string | null; model: string | null };
+
+function VehicleDetails({ id, vehicle }: { id: string; vehicle: HistoryVehicle }) {
+  const bus = vehicle.type === 'bus';
+  const [fleet, setFleet] = useState<FleetEntry | null>();
+  useEffect(() => {
+    if (!bus) return;
+    const controller = new AbortController();
+    api.getVehicleFleet(vehicle.zetId, controller.signal)
+      .then(entry => { if (!controller.signal.aborted) setFleet(entry); })
+      .catch(() => { if (!controller.signal.aborted) setFleet(null); });
+    return () => controller.abort();
+  }, [bus, vehicle.zetId]);
+
+  const model = bus ? fleet?.model : zetTramModel(vehicle.zetId);
+  return (
+    <div id={id} className="mt-2 space-y-3 rounded-xl bg-slate-50 p-3">
+      <dl className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
+        <div>
+          <dt className="text-xs text-slate-600">{t("ZET ID")}</dt>
+          <dd className="font-semibold">{vehicle.zetId}</dd>
+        </div>
+        {bus && <div>
+          <dt className="text-xs text-slate-600">{t("Registracija vozila")}</dt>
+          <dd className="font-semibold" aria-live="polite">{fleet === undefined ? t("Tražim registraciju…") : fleet?.registrationNumber ?? t("Nije dostupna")}</dd>
+        </div>}
+        {fleet?.depot && <div>
+          <dt className="text-xs text-slate-600">{t("Garaža")}</dt>
+          <dd className="font-semibold">{fleet.depot}</dd>
+        </div>}
+        {model && <div>
+          <dt className="text-xs text-slate-600">{t("Model")}</dt>
+          <dd className="font-semibold">{model}</dd>
+        </div>}
+      </dl>
+      <VehiclePhotos model={model ?? undefined} zetId={vehicle.zetId} />
+      <div>
+        <h2 className="mb-1 text-sm font-semibold">{t("Linije ovog dana")}</h2>
+        <ul className="space-y-0.5 text-sm text-slate-700">
+          {vehicle.lines.map(({ line, firstSeenAt }) => <li key={line}>{line} · {t("Prvi put viđeno u {0}", time.format(firstSeenAt))}</li>)}
+        </ul>
+      </div>
+    </div>
+  );
+}
 
 export default function VehicleHistory() {
   const [date, setDate] = useState('');
@@ -14,6 +63,7 @@ export default function VehicleHistory() {
   const [query, setQuery] = useState('');
   const [history, setHistory] = useState<VehicleHistoryDay>();
   const [failedDate, setFailedDate] = useState<string>();
+  const [openKey, setOpenKey] = useState<string>();
 
   useEffect(() => { document.title = `${t("Povijest vozila")} – Transitly`; }, []);
 
@@ -71,11 +121,23 @@ export default function VehicleHistory() {
           </p> : <>
             <p role="status" className="mb-2 text-sm font-medium text-slate-700">{t("Broj vozila: {0}", vehicles.length)}</p>
             <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white px-3">
-              {vehicles.map(vehicle => <li key={`${vehicle.type}-${vehicle.zetId}`} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2.5 text-sm">
-                <span className="font-semibold">{t(vehicle.type === 'bus' ? "Autobus" : "Tramvaj")} · {vehicle.zetId}</span>
-                <span className="flex-1 text-slate-700">{t("Linije")} {vehicle.lines.map(({ line }) => line).join(', ')}</span>
-                <span className="text-slate-600">{t("Prvi put viđeno u {0}", time.format(vehicle.firstSeenAt))}</span>
-              </li>)}
+              {vehicles.map(vehicle => {
+                const key = `${vehicle.type}-${vehicle.zetId}`;
+                const open = openKey === key;
+                const tramModel = vehicle.type === 'tram' ? zetTramModel(vehicle.zetId) : null;
+                return <li key={key} className="py-2.5 text-sm">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                    <button type="button" aria-expanded={open} aria-controls={`vehicle-${key}`}
+                      onClick={() => setOpenKey(open ? undefined : key)}
+                      className="min-h-11 text-left font-semibold text-blue-800 underline">
+                      {t(vehicle.type === 'bus' ? "Autobus" : "Tramvaj")} · {vehicle.zetId}{tramModel ? ` · ${tramModel}` : ''}
+                    </button>
+                    <span className="flex-1 text-slate-700">{t("Linije")} {vehicle.lines.map(({ line }) => line).join(', ')}</span>
+                    <span className="text-slate-600">{t("Prvi put viđeno u {0}", time.format(vehicle.firstSeenAt))}</span>
+                  </div>
+                  {open && <VehicleDetails id={`vehicle-${key}`} vehicle={vehicle} />}
+                </li>;
+              })}
             </ul>
           </>}
       </article>

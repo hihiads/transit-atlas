@@ -653,6 +653,17 @@ app.get('/api/vehicle-history', asyncRoute(async (req, res) => {
   res.json({ date, today, earliest, available: true, vehicles: await readVehicleHistory(date) });
 }));
 
+// Registracija, garaža i model autobusa iz javnog popisa flote; ZET ID autobusa je broj vozila
+app.get('/api/vehicle-history/fleet/:zetId', asyncRoute(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const { zetId } = req.params;
+  if (!/^\d{1,8}$/.test(zetId)) return res.sendStatus(400);
+  const empty = { registrationNumber: null, depot: null, model: null };
+  if ((await readDashboardSettings()).hideLiveVehicles) return res.json(empty);
+  const entry = await getBusFleetEntry(zetId);
+  res.json(entry ? { registrationNumber: entry.registrationNumber ?? null, depot: entry.depot ?? null, model: entry.model ?? null } : empty);
+}));
+
 app.get('/api/vehicles/:cityId', (req, res, next) => {
   res.set('Cache-Control', 'no-store');
   next();
