@@ -83,6 +83,16 @@ export const api = {
     return res.json();
   },
 
+  async getVehicleFleet(zetId: string, signal: AbortSignal): Promise<{
+    registrationNumber: string | null;
+    depot: string | null;
+    model: string | null;
+  }> {
+    const res = await fetch(`${API_ROOT}/vehicle-history/fleet/${encodeURIComponent(zetId)}`, { signal });
+    if (!res.ok) throw new Error(t("Podaci o vozilu nisu dostupni."));
+    return res.json();
+  },
+
   async getVehicleRegistration(vehicleId: string, signal?: AbortSignal): Promise<{
     registrationNumber: string | null;
     depot: string | null;

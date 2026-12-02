@@ -56,7 +56,7 @@ function usePanel<T>(request: AdminRequest, path: string, initial: T) {
 
 export function DashboardControls({ request, onSave }: { request: AdminRequest; onSave: () => void }) {
   const path = '/dashboard/controls';
-  const empty = { hideLiveVehicles: false, pauseReports: false, statusMessage: '' };
+  const empty = { hideLiveVehicles: false, pauseReports: false, statusMessage: '', siteClosed: false };
   const panel = usePanel<typeof empty | null>(request, path, null);
   const draft = panel.data ?? empty;
   return <AdminSection title="Održavanje i status">
@@ -65,6 +65,14 @@ export function DashboardControls({ request, onSave }: { request: AdminRequest; 
       void panel.act(async () => { await request(path, edit('PUT', draft)); onSave(); });
     }}>
       <fieldset disabled={panel.busy || !panel.data} className="space-y-3 disabled:opacity-60">
+        <label className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-2 text-sm text-red-950">
+          <input type="checkbox" className="mt-1" checked={draft.siteClosed} onChange={event => {
+            // Zatvaranje cijele stranice odmah gasi pristup svim posjetiteljima, pa tražimo potvrdu
+            if (event.target.checked && !window.confirm(t("Zatvoriti stranicu za sve posjetitelje? Svi će vidjeti ekran radova dok ne isključite."))) return;
+            panel.setData({ ...draft, siteClosed: event.target.checked });
+          }} />
+          <span>{t("Zatvori stranicu za sve (radovi u tijeku)")}<span className="block text-xs text-red-900">{t("Posjetitelji vide ekran radova, a API ne odgovara. Admin panel ostaje dostupan.")}</span></span>
+        </label>
         <label className="flex items-start gap-2 text-sm">
           <input type="checkbox" className="mt-1" checked={draft.hideLiveVehicles} onChange={event => panel.setData({ ...draft, hideLiveVehicles: event.target.checked })} />
           <span>{t("Sakrij ZET lokacije vozila")}<span className="block text-xs text-slate-600">{t("Vozni redovi i stajališta ostaju dostupni.")}</span></span>

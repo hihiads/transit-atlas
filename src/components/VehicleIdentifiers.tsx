@@ -7,7 +7,7 @@ import type { Vehicle } from '../types';
 
 const VehiclePhotoGallery = lazy(() => import('./VehiclePhotoGallery'));
 
-function VehiclePhotos({ model, zetId }: { model?: string; zetId?: string }) {
+export function VehiclePhotos({ model, zetId }: { model?: string; zetId?: string }) {
   const [open, setOpen] = useState(false);
   return (
     <details className="mt-3 rounded-xl border border-slate-200" onToggle={event => setOpen(event.currentTarget.open)}>

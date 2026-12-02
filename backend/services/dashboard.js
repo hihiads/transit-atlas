@@ -5,7 +5,7 @@ import { connectDatabase } from '../config/database.js';
 
 const zagrebDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Zagreb', year: 'numeric', month: '2-digit', day: '2-digit' });
 
-export const dashboardDefaults = { hideLiveVehicles: false, pauseReports: false, statusMessage: '' };
+export const dashboardDefaults = { hideLiveVehicles: false, pauseReports: false, statusMessage: '', siteClosed: false };
 let settings = dashboardDefaults;
 let settingsRefresh = 0;
 let reading;
@@ -23,7 +23,8 @@ export async function readDashboardSettings() {
       settings = {
         hideLiveVehicles: current?.hideLiveVehicles === true,
         pauseReports: current?.pauseReports === true,
-        statusMessage: typeof current?.statusMessage === 'string' ? current.statusMessage : ''
+        statusMessage: typeof current?.statusMessage === 'string' ? current.statusMessage : '',
+        siteClosed: current?.siteClosed === true
       };
     } catch (error) {
       console.error('[dashboard settings]', error.name);

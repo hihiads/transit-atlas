@@ -31,6 +31,7 @@ import { migrateStoredTramIds } from './services/zetTramIds.js';
 import { readVehicleNotices, recordVehicleReport, validateVehicleReport } from './services/vehicleReports.js';
 import User from './models/User.js';
 import { auditDashboard, cleanText, dashboardCollection, feedbackCollection, listBulletins, markRareVehicles, readDashboardSettings } from './services/dashboard.js';
+import { createSiteClosedGate } from './middleware/siteClosed.js';
 import { alertRareVehicleFollowers } from './services/rareVehicleAlerts.js';
 import { historyDates, readVehicleHistory, recordVehicleHistory } from './services/vehicleHistory.js';
 import { readAnnouncement } from './services/siteAnnouncement.js';
@@ -110,6 +111,8 @@ app.use(['/api', '/hzpp-api'], (req, res, next) => {
 }));
 
 app.use('/api/admin', adminRoutes);
+// Zatvorena stranica (admin: Održavanje i status) — ispod admin rute, pa admin API ostaje dostupan
+app.use(createSiteClosedGate({ readSettings: readDashboardSettings, adminHost: process.env.ADMIN_HOST ?? '' }));
 
 // Body parsing s ograničenjima
 app.use(express.json({ limit: '10kb' }));
@@ -660,6 +663,17 @@ app.get('/api/vehicle-history', asyncRoute(async (req, res) => {
   res.json({ date, today, earliest, available: true, vehicles: await readVehicleHistory(date) });
 }));
 
+// Registracija, garaža i model autobusa iz javnog popisa flote; ZET ID autobusa je broj vozila
+app.get('/api/vehicle-history/fleet/:zetId', asyncRoute(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const { zetId } = req.params;
+  if (!/^\d{1,8}$/.test(zetId)) return res.sendStatus(400);
+  const empty = { registrationNumber: null, depot: null, model: null };
+  if ((await readDashboardSettings()).hideLiveVehicles) return res.json(empty);
+  const entry = await getBusFleetEntry(zetId);
+  res.json(entry ? { registrationNumber: entry.registrationNumber ?? null, depot: entry.depot ?? null, model: entry.model ?? null } : empty);
+}));
+
 app.get('/api/vehicles/:cityId', (req, res, next) => {
   res.set('Cache-Control', 'no-store');
   next();
@@ -842,6 +856,7 @@ app.post('/api/feedback', requireTrustedOrigin, rateLimit({ ...feedbackLimit, li
 function publicStatus(options) {
   return {
     message: options.statusMessage,
+    siteClosed: options.siteClosed === true,
     services: {
       zetLive: { state: options.hideLiveVehicles ? 'maintenance' : rtFeedStatus === 'unknown' ? 'unknown' : rtFeedStatus === 'active' ? 'available' : 'unavailable', updatedAt: realtimeCacheTime || null },
       zetTimetable: { state: gtfsLoaded ? (gtfsLoadError ? 'degraded' : 'available') : gtfsLoadError ? 'unavailable' : 'unknown', updatedAt: lastGtfsUpdate },

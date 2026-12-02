@@ -18,7 +18,7 @@ import CookieNotice from './components/CookieNotice';
 import { readStoredStringList } from './services/localPreferences';
 import { applyTheme, readTheme } from './services/theme';
 import { getDevicePosition } from './services/deviceLocation';
-import { isNativeApp } from './services/platform';
+import { API_ROOT, isNativeApp } from './services/platform';
 import { alertsAllowed, showAlert } from './services/alerts';
 import InstallAppButton from './components/InstallAppButton';
 import InstallAppPrompt from './components/InstallAppPrompt';
@@ -69,6 +69,20 @@ function App() {
   }, []);
 
   useEffect(() => { applyTheme(darkMode ? 'dark' : 'light'); }, [darkMode]);
+
+  // Kad admin zatvori stranicu, otvoreni tab se osvježi i server prikaže ekran radova (native app ima lokalni bundle)
+  useEffect(() => {
+    if (!/^https?:$/.test(window.location.protocol)) return;
+    const timer = window.setInterval(async () => {
+      try {
+        const response = await fetch(`${API_ROOT}/transit-status`, { cache: 'no-store' });
+        if (response.ok && (await response.json()).siteClosed === true) window.location.reload();
+      } catch {
+        // Bez mreže ostajemo na trenutnoj stranici
+      }
+    }, 60000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const [selectedType, setSelectedType] = useState<'all' | 'bus' | 'tram'>('all');
   const [selectedLine, setSelectedLine] = useState<string>('');
