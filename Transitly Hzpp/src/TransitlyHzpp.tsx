@@ -124,6 +124,19 @@ export default function TransitlyHzpp() {
   const [trackedTrains, setTrackedTrains] = useState<TrackedTrain[]>(readTrackedTrains);
 
   useEffect(() => { api.getAuthStatus().then(setAuthStatus).catch(() => {}); }, []);
+  // Kad admin zatvori stranicu, otvoreni tab se osvježi i server prikaže ekran radova
+  useEffect(() => {
+    if (!/^https?:$/.test(window.location.protocol)) return;
+    const timer = window.setInterval(async () => {
+      try {
+        const response = await fetch('/api/transit-status', { cache: 'no-store' });
+        if (response.ok && (await response.json()).siteClosed === true) window.location.reload();
+      } catch {
+        // Bez mreže ostajemo na trenutnoj stranici
+      }
+    }, 60000);
+    return () => window.clearInterval(timer);
+  }, []);
   useEffect(() => { applyTheme(darkMode ? 'dark' : 'light'); }, [darkMode]);
 
   // Runs on every journey refresh (every 30 s for today): notify on any delay of 1 minute or more, once per new delay value.

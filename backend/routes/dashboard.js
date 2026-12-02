@@ -11,7 +11,7 @@ import { isZetTramId, zetTramIdFor } from '../services/zetTramIds.js';
 const router = express.Router();
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const zetId = /^\d{1,8}$/;
-const settingsKeys = ['hideLiveVehicles', 'pauseReports', 'statusMessage'];
+const settingsKeys = ['hideLiveVehicles', 'pauseReports', 'statusMessage', 'siteClosed'];
 
 router.get('/controls', asyncRoute(async (req, res) => {
   const values = await readDashboardSettings();
@@ -20,10 +20,12 @@ router.get('/controls', asyncRoute(async (req, res) => {
 router.put('/controls', asyncRoute(async (req, res) => {
   const { hideLiveVehicles, pauseReports } = req.body ?? {};
   const statusMessage = cleanText(req.body?.statusMessage, 220);
-  if (typeof hideLiveVehicles !== 'boolean' || typeof pauseReports !== 'boolean' || statusMessage === null) return res.sendStatus(400);
-  const next = { hideLiveVehicles, pauseReports, statusMessage };
+  // Ako klijent ne pošalje siteClosed, zadržava se trenutna vrijednost (inače bi uređivanje poruke slučajno otvorilo stranicu)
+  const siteClosed = req.body?.siteClosed ?? (await readDashboardSettings()).siteClosed;
+  if (typeof hideLiveVehicles !== 'boolean' || typeof pauseReports !== 'boolean' || statusMessage === null || typeof siteClosed !== 'boolean') return res.sendStatus(400);
+  const next = { hideLiveVehicles, pauseReports, statusMessage, siteClosed };
   await saveDashboardSettings(next);
-  await auditDashboard('controls.save', [hideLiveVehicles ? 'maintenance.on' : 'maintenance.off', pauseReports ? 'reports.paused' : 'reports.active'].join(' · '));
+  await auditDashboard('controls.save', [hideLiveVehicles ? 'maintenance.on' : 'maintenance.off', pauseReports ? 'reports.paused' : 'reports.active', siteClosed ? 'site.closed' : 'site.open'].join(' · '));
   res.json(next);
 }));
 
