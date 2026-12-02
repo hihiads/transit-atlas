@@ -164,8 +164,8 @@ export default function FilterPanel({
   if (compact) {
     return (
       <div className="rounded-2xl border border-white/70 bg-white p-2 shadow-[0_8px_30px_rgba(22,45,58,0.14)] backdrop-blur">
-        <div className="flex items-center gap-1.5">
-          <div role="group" aria-label={t("Vrsta vozila")} className="flex min-w-0 flex-1 gap-1">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <div role="group" aria-label={t("Vrsta vozila")} className="flex w-full min-w-0 gap-1 min-[400px]:w-auto min-[400px]:flex-1">
             {compactTypeOptions.map(option => (
               <button key={option.value} type="button" aria-pressed={selectedType === option.value}
                 onClick={() => onTypeChange(option.value)}
@@ -183,7 +183,7 @@ export default function FilterPanel({
             <StarIcon filled={favoritesActive} />
           </button>
           <button type="button" onClick={() => setPickerOpen(open => !open)} aria-expanded={pickerOpen}
-            className={`min-h-10 shrink-0 rounded-xl px-2 text-xs font-semibold transition-colors ${selectedLine ? chipOn : chipOff}`}>
+            className={`min-h-10 min-w-0 flex-1 rounded-xl px-2 text-xs font-semibold transition-colors min-[400px]:flex-none min-[400px]:shrink-0 ${selectedLine ? chipOn : chipOff}`}>
             {selectedLine ? `${t("Linija")} ${selectedLine}` : t("Linije")} {pickerOpen ? '▴' : '▾'}
           </button>
         </div>
