@@ -135,6 +135,7 @@ let hzppSearchLastSuccess = null;
 let hzppSearchError = null;
 let hzppSearchRequestStarted = 0;
 let hzppLoadPromise = null;
+let hzppRetryTimer = null;
 const beogradData = { routes: [], stops: [], trips: [], stopTimes: [], stopTimesByStop: new Map(), stopTimeCount: 0, calendar: [], calendarDates: [], shapes: [], agency: [] };
 let beogradLoaded = false;
 let beogradLastUpdate = null;
@@ -422,8 +423,8 @@ async function loadGtfsData() {
   return gtfsLoadError === null;
 }
 
+// Poziva se pri pokretanju, jednom dnevno i iz zahtjeva kad još nije učitano; neuspjeh se ponavlja svakih 5 min
 async function loadHzppData() {
-  if (hzppLoaded) return true;
   if (hzppLoadPromise) return hzppLoadPromise;
   const url = new URL(process.env.HZPP_GTFS_URL || 'https://www.hzpp.hr/GTFS_files.zip');
   hzppLoadPromise = (async () => {
@@ -432,9 +433,15 @@ async function loadHzppData() {
       Object.assign(hzppData, await readStaticFeed(response, undefined, true));
       hzppLoaded = true;
       hzppLastUpdate = new Date();
+      clearTimeout(hzppRetryTimer);
+      hzppRetryTimer = null;
       return true;
     } catch (error) {
       console.error('[HŽPP GTFS] Refresh failed:', error.name);
+      if (!hzppLoaded && !hzppRetryTimer) {
+        hzppRetryTimer = setTimeout(() => { hzppRetryTimer = null; void loadHzppData(); }, 5 * 60_000);
+        hzppRetryTimer.unref?.();
+      }
       return false;
     } finally {
       hzppLoadPromise = null;
@@ -460,6 +467,9 @@ async function loadZagrebData() {
   await loadGtfsData();
 }
 void loadZagrebData().then(monitorVehicles);
+// HŽPP vozni red isto učitaj pri pokretanju i osvježi dnevno; inače ga tek prvi zahtjev učita
+void loadHzppData();
+setInterval(() => void loadHzppData(), 24 * 60 * 60 * 1000);
 
 // Osvježi GTFS podatke svakih 24h
 setInterval(loadGtfsData, 24 * 60 * 60 * 1000);
