@@ -4,6 +4,8 @@ import App from './TransitlyHzpp';
 import { AuthProvider } from '../../src/contexts/AuthContext';
 import { localizeDocument } from '../../src/services/i18n';
 import { registerAlertWorker } from '../../src/services/alerts';
+// DM Sans ships with the build, so no request reaches Google Fonts with the visitor's IP.
+import '@fontsource-variable/dm-sans/wght.css';
 import '../../src/index.css';
 import './style.css';
 

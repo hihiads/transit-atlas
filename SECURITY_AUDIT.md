@@ -43,8 +43,6 @@ Svaki popravak ima automatske testove (ukupno 56 prolazi), a poslužitelj je pok
 
 ## Ostaje (nije mijenjano)
 
-- **Google Fonts u HŽPP aplikaciji:** `Transitly Hzpp/src/style.css` uvozi `fonts.googleapis.com`, a CSP to blokira
-  (pa se koriste zamjenski fontovi). Ako ih želiš, treba ih ugraditi lokalno; otvaranje CSP-a nije preporučljivo.
 - **Zajednički limit za povratne informacije:** `/api/feedback` ima globalno ograničenje od 100 na sat, pa ga netko s
   desetak IP adresa može potrošiti i blokirati prijave drugima na sat vremena. Prihvatljivo uz trenutačni promet.
 - **Lozinke:** minimalno 8 znakova bez provjere procurjelih lozinki. Preporuka: provjera protiv popisa procurjelih lozinki
