@@ -68,3 +68,36 @@ test('a two-point path is a straight line, the old behaviour', () => {
   const middle = pointAlong(path, 0.25);
   assert.ok(Math.abs(middle.lon - 15.905) < 1e-9);
 });
+
+test('a shape with fewer than two points gives no path, so the bus moves straight', () => {
+  const from = { lat: 45.8, lon: 15.9 };
+  const to = { lat: 45.8, lon: 15.91 };
+  assert.equal(pathAlongShape([], from, to), null);
+  assert.equal(pathAlongShape([[45.8, 15.9]], from, to), null);
+});
+
+test('duplicate consecutive shape points (zero-length segments) give finite positions, not NaN', () => {
+  const shape = [[45.8, 15.9], [45.8, 15.9], [45.8, 15.91]];
+  const path = pathAlongShape(shape, { lat: 45.8, lon: 15.902 }, { lat: 45.8, lon: 15.905 });
+  assert.ok(path);
+  for (const point of path) {
+    assert.ok(Number.isFinite(point.lat) && Number.isFinite(point.lon), 'finite lat and lon');
+  }
+  const middle = pointAlong(path, 0.5);
+  assert.ok(Number.isFinite(middle.lat) && Number.isFinite(middle.lon), 'pointAlong finite on the path');
+});
+
+test('a path with zero total length (same point twice) returns that point for any fraction', () => {
+  const point = { lat: 45.8, lon: 15.9 };
+  assert.deepEqual(pointAlong([point, { ...point }], 0.5), point);
+  assert.deepEqual(pointAlong([point, { ...point }], 1), point);
+});
+
+test('a vehicle that has not moved gets a two-point path at its position', () => {
+  const still = { lat: 45.8, lon: 15.905 };
+  const path = pathAlongShape(corner, still, { ...still });
+  assert.ok(path);
+  assert.equal(path.length, 2);
+  assert.deepEqual(path[0], still);
+  assert.deepEqual(path[1], still);
+});
