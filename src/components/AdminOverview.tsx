@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { AdminRequest } from './AdminDashboard';
+import DailyBrief from './DailyBrief';
 import { locale, t } from '../services/i18n';
 
 interface UsageDay {
@@ -57,6 +58,7 @@ export default function AdminOverview({ request }: { request: AdminRequest }) {
   useEffect(() => { void refresh(); }, [request]);
 
   return <div className="space-y-5">
+    {overview && <DailyBrief request={request} days={overview.days} />}
     <section className={card}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-lg font-semibold">{t("Prijavljeni korisnici")}</h2>
