@@ -23,7 +23,7 @@ const verifiedRanges = [
   [2301, 2302, 'Crotram TMK 2300', 'full'],
   [2401, 2440, 'Končar TMK 2400', 'full'],
   [2101, 2116, 'TMK 2100', 'partial'],
-  [1001, 1011, 'Adtranz GT6M', 'none'],
+  [1001, 1011, 'Adtranz GT6M', 'full'],
   [301, 350, 'Tatra KT4YU', 'none'],
   [401, 494, 'Tatra T4YU', 'none'],
 ];

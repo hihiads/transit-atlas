@@ -30,8 +30,10 @@ import { getBusFleetEntry } from './services/busRegistrations.js';
 import { migrateStoredTramIds } from './services/zetTramIds.js';
 import { readVehicleNotices, recordVehicleReport, validateVehicleReport } from './services/vehicleReports.js';
 import User from './models/User.js';
-import { auditDashboard, cleanText, dashboardCollection, feedbackCollection, listBulletins, markRareVehicles, readDashboardSettings } from './services/dashboard.js';
+import { auditDashboard, cleanText, dashboardCollection, feedbackCollection, listBulletins, markRareVehicles, readDashboardSettings, saveDashboardSettings } from './services/dashboard.js';
 import { createSiteClosedGate } from './middleware/siteClosed.js';
+import { startOutageWatch } from './services/outageWatch.js';
+import { sendOpsAlert } from './services/email.js';
 import { alertRareVehicleFollowers } from './services/rareVehicleAlerts.js';
 import { historyDates, readVehicleHistory, recordVehicleHistory } from './services/vehicleHistory.js';
 import { readAnnouncement } from './services/siteAnnouncement.js';
@@ -476,6 +478,37 @@ setInterval(() => void loadHzppData(), 24 * 60 * 60 * 1000);
 
 // Osvježi GTFS podatke svakih 24h
 setInterval(loadGtfsData, 24 * 60 * 60 * 1000);
+
+// Prekid ključnih servisa: javi emailom; kritični prekid voznog reda zatvori stranicu dok se ne vrati
+if (process.env.MONGODB_URI) {
+  void startOutageWatch({
+    services: [
+      { name: 'ZET vozni red', critical: true, healthy: () => gtfsLoaded },
+      { name: 'HŽPP vozni red', healthy: () => hzppLoaded },
+      { name: 'ZET vozila uživo', healthy: () => rtFeedStatus === 'active' || rtFeedStatus === 'unknown' }
+    ],
+    failAfterMs: 10 * 60_000,
+    notify: async text => {
+      console.error(`[Prekid] ${text}`);
+      await sendOpsAlert('Transitly: prekid usluge', text).catch(error => console.error('[Prekid mail]', error.name));
+    },
+    store: {
+      readState: async () => {
+        try {
+          return (await (await dashboardCollection('service_outage')).findOne({ _id: 'state' }, { maxTimeMS: 2000 }))?.autoClosed === true;
+        } catch (error) {
+          console.error('[Prekid stanje]', error.name);
+          return false;
+        }
+      },
+      writeState: async autoClosed => (await dashboardCollection('service_outage')).replaceOne({ _id: 'state' }, { _id: 'state', autoClosed }, { upsert: true }),
+      readSettings: readDashboardSettings,
+      saveSettings: saveDashboardSettings,
+      audit: auditDashboard
+    }
+  }).then(check => setInterval(() => void check().catch(error => console.error('[Prekid]', error.name)), 60_000))
+    .catch(error => console.error('[Prekid start]', error.name));
+}
 
 // Dohvati GTFS-Realtime vozila
 async function fetchRealtimeVehicles() {

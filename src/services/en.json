@@ -808,5 +808,17 @@
   "Vozilo stiže za manje od {0} min.": "The vehicle arrives in less than {0} min.",
   "Linije ovog dana": "Routes this day",
   "Podaci o vozilu nisu dostupni.": "Vehicle details are not available.",
-  "Model": "Model"
+  "Model": "Model",
+  "Test mail poslan na adresu za obavijesti.": "Test mail sent to the alert address.",
+  "SMTP nije postavljen na serveru.": "SMTP is not set up on the server.",
+  "Slanje test maila nije uspjelo.": "Sending the test mail failed.",
+  "Zatvoriti stranicu za sve posjetitelje? Svi će vidjeti ekran radova dok ne isključite.": "Close the site for all visitors? Everyone will see the works screen until you turn it off.",
+  "Zatvori stranicu za sve (radovi u tijeku)": "Close the site for everyone (works in progress)",
+  "Posjetitelji vide ekran radova, a API ne odgovara. Admin panel ostaje dostupan.": "Visitors see the works screen and the API does not respond. The admin panel stays available.",
+  "Pošalji test mail o prekidu": "Send test outage mail",
+  "ZET i HŽPP": "ZET and HŽPP",
+  "Uredi": "Edit",
+  "Učitavanje…": "Loading…",
+  "Ne mogu učitati stanice. Provjeri vezu.": "Can't load stations. Check your connection.",
+  "Pokušaj ponovo": "Try again"
 }

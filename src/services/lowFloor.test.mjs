@@ -22,7 +22,7 @@ test('classifies ZET tram models by floor height', () => {
   assert.equal(lowFloorLevel('tram', 'TMK 2100'), 'partial');
   assert.equal(lowFloorLevel('tram', 'Tatra T4YU'), 'none');
   assert.equal(lowFloorLevel('tram', 'Tatra KT4YU'), 'none');
-  assert.equal(lowFloorLevel('tram', 'Adtranz GT6M'), 'none');
+  assert.equal(lowFloorLevel('tram', 'Adtranz GT6M'), 'full');
   assert.equal(lowFloorLevel('tram', null), null);
   assert.equal(lowFloorLevel('unknown', null), null);
   assert.equal(lowFloorLevel('bus', null), 'full');

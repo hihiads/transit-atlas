@@ -1,12 +1,23 @@
-// Ekran radova provjerava je li stranica opet otvorena i tada učitava pravu aplikaciju.
+// Ekran radova prikazuje poruku iz admin panela i, kad je stranica opet otvorena, učitava pravu aplikaciju.
 (function () {
-  async function reopenWhenReady() {
+  const notice = document.getElementById('notice');
+
+  async function refresh() {
     try {
       const response = await fetch('/api/transit-status', { cache: 'no-store' });
-      if (response.ok && (await response.json()).siteClosed === false) window.location.reload();
+      if (!response.ok) return;
+      const status = await response.json();
+      if (status.siteClosed === false) {
+        window.location.reload();
+        return;
+      }
+      notice.textContent = status.message || '';
+      notice.hidden = !status.message;
     } catch {
       // Nema mreže ili servera: ostaje ekran radova, pokušat ćemo ponovo
     }
   }
-  window.setInterval(reopenWhenReady, 30000);
+
+  void refresh();
+  window.setInterval(refresh, 30000);
 })();

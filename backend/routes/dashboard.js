@@ -5,6 +5,7 @@ import { asyncRoute } from '../middleware/security.js';
 import User from '../models/User.js';
 import { addBulletin, auditDashboard, cleanText, dashboardCollection, feedbackCollection, listBulletins, listRareVehicles,
   parseBulletin, readDashboardSettings, saveDashboardSettings } from '../services/dashboard.js';
+import { sendOpsAlert } from '../services/email.js';
 import { moderateVehicleNotice, readVehicleNotices } from '../services/vehicleReports.js';
 import { isZetTramId, zetTramIdFor } from '../services/zetTramIds.js';
 
@@ -27,6 +28,17 @@ router.put('/controls', asyncRoute(async (req, res) => {
   await saveDashboardSettings(next);
   await auditDashboard('controls.save', [hideLiveVehicles ? 'maintenance.on' : 'maintenance.off', pauseReports ? 'reports.paused' : 'reports.active', siteClosed ? 'site.closed' : 'site.open'].join(' · '));
   res.json(next);
+}));
+
+// Probna obavijest o prekidu: provjerava SMTP i adresu bez stvarnog prekida
+router.post('/ops-alert-test', asyncRoute(async (req, res) => {
+  try {
+    const sent = await sendOpsAlert('Transitly: test obavijesti', 'Test iz admin panela. Ako ovo vidiš, obavijesti o prekidu rade.');
+    await auditDashboard('ops.test-alert', sent ? 'sent' : 'smtp-missing');
+    res.json({ sent });
+  } catch (error) {
+    res.status(502).json({ sent: false, error: error.name });
+  }
 }));
 
 router.get('/bulletins', asyncRoute(async (req, res) => res.json(await listBulletins())));

@@ -11,9 +11,9 @@ export type LowFloorLevel = 'full' | 'partial' | 'none' | null;
 export function lowFloorLevel(type: Vehicle['type'], tramModel: string | null): LowFloorLevel {
   if (type === 'bus') return 'full';
   if (type !== 'tram' || !tramModel) return null;
-  if (/TMK 2[234]00/.test(tramModel)) return 'full';
+  if (/TMK 2[234]00|GT6M/.test(tramModel)) return 'full';
   if (/TMK 2100/.test(tramModel)) return 'partial';
-  if (/Tatra|GT6M/.test(tramModel)) return 'none';
+  if (/Tatra/.test(tramModel)) return 'none';
   return null;
 }
 

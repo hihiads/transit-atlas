@@ -105,6 +105,7 @@ export default function TransitlyHzpp() {
   const [search, setSearch] = useState<JourneySearch | null>(null);
   const [journeys, setJourneys] = useState<Journey[]>([]);
   const [loadingStations, setLoadingStations] = useState(true);
+  const [stationsFailed, setStationsFailed] = useState(false);
   const [loadingJourneys, setLoadingJourneys] = useState(false);
   const [message, setMessage] = useState('');
   const [nearby, setNearby] = useState<Station | null>(null);
@@ -244,13 +245,14 @@ export default function TransitlyHzpp() {
     }
   }, []);
 
-  useEffect(() => {
-    let active = true;
+  const loadStations = useCallback(() => {
+    setLoadingStations(true);
+    setStationsFailed(false);
+    setMessage('');
     Promise.all([
       fetch(`${HZPP}/stations?lang=hr&deviceType=WEB`).then(response => { if (!response.ok) throw new Error(); return response.json(); }),
       fetch(`${APP_BASE}/stations.json`).then(response => { if (!response.ok) throw new Error(); return response.json() as Promise<GeoStation[]>; })
     ]).then(([apiData, geoData]) => {
-      if (!active) return;
       const geoByName = new Map<string, GeoStation>();
       for (const point of geoData) if (!geoByName.has(normalize(point.stop_name))) geoByName.set(normalize(point.stop_name), point);
       const mapped: Station[] = (apiData.response as ApiStation[]).map(station => {
@@ -259,9 +261,14 @@ export default function TransitlyHzpp() {
       });
       setStations(mapped);
       setLoadingStations(false);
-    }).catch(() => { if (active) { setLoadingStations(false); setMessage(t("Ne mogu učitati stanice. Provjeri vezu i osvježi stranicu.")); } });
-    return () => { active = false; };
+    }).catch(() => {
+      setLoadingStations(false);
+      setStationsFailed(true);
+      setMessage(t("Ne mogu učitati stanice. Provjeri vezu."));
+    });
   }, []);
+
+  useEffect(() => { loadStations(); }, [loadStations]);
 
   useEffect(() => {
     if (!search) return;
@@ -393,7 +400,7 @@ export default function TransitlyHzpp() {
         <div className="departure-list" aria-live="polite">
           {loadingJourneys && <TransitLoadingAnimation mode="train" label={t("Vlak vozi dok tražimo polaske…")} compact />}
           {!loadingJourneys && !journeys.length && !message && <div className="empty-state">{t("Odaberi polaznu stanicu, odredište i datum pa potraži vlakove.")}</div>}
-          {message && !journeys.length && <div className="empty-state error-state">{message}</div>}
+          {message && !journeys.length && <div className="empty-state error-state">{message}{stationsFailed && <button type="button" className="search-button" onClick={loadStations} style={{ display: 'block', margin: '12px auto 0', padding: '0 20px' }}>{t("Pokušaj ponovo")}</button>}</div>}
           {trainQuery && journeys.length > 0 && shownJourneys.length === 0 && <div className="empty-state">{t("U rezultatima nema vlaka s tim brojem.")}</div>}
           {shownJourneys.map((journey, index) => {
             const legs = journey.TransportationsWithDelay?.TransportationWithDelay ?? [];
