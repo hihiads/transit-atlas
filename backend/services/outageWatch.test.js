@@ -1,8 +1,21 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createOutageWatch } from './outageWatch.js';
+import { createOutageWatch, startOutageWatch } from './outageWatch.js';
 
 const minute = 60_000;
+
+// In-memory stand-in for the settings document, the service_outage state and the audit log
+function fakeStore({ siteClosed = false, autoClosed = false } = {}) {
+  const store = { settings: { siteClosed }, state: autoClosed, audits: [] };
+  return {
+    store,
+    readState: async () => store.state,
+    writeState: async value => { store.state = value; },
+    readSettings: async () => ({ ...store.settings }),
+    saveSettings: async next => { store.settings = { ...next }; },
+    audit: async (action, target) => { store.audits.push([action, target]); }
+  };
+}
 
 function setup(extra = {}) {
   const state = { zet: true, hzpp: true };
@@ -84,4 +97,47 @@ test('a failed close is retried on the next check', async () => {
   await assert.rejects(check(10 * minute), /database down/);
   assert.equal(await check(11 * minute), true);
   assert.deepEqual(closed, [[true, 'ZET vozni red']]);
+});
+
+test('a critical outage saves the closure, the state and the audit entry, and recovery undoes them', async () => {
+  const fake = fakeStore();
+  const state = { zet: true };
+  const check = await startOutageWatch({
+    services: [{ name: 'ZET vozni red', critical: true, healthy: () => state.zet }],
+    failAfterMs: 10 * minute,
+    notify: async () => {},
+    store: fake
+  });
+  state.zet = false;
+  await check(0);
+  await check(10 * minute);
+  assert.deepEqual(fake.store, { settings: { siteClosed: true }, state: true, audits: [['site.auto-closed', 'ZET vozni red']] });
+  state.zet = true;
+  await check(12 * minute);
+  assert.deepEqual(fake.store, { settings: { siteClosed: false }, state: false, audits: [['site.auto-closed', 'ZET vozni red'], ['site.auto-reopened', '']] });
+});
+
+test('after a restart during an outage, the stored closure reopens the site once the service is back', async () => {
+  const fake = fakeStore({ siteClosed: true, autoClosed: true });
+  const check = await startOutageWatch({
+    services: [{ name: 'ZET vozni red', critical: true, healthy: () => true }],
+    failAfterMs: 10 * minute,
+    notify: async () => {},
+    store: fake
+  });
+  await check(0);
+  assert.deepEqual(fake.store, { settings: { siteClosed: false }, state: false, audits: [['site.auto-reopened', '']] });
+});
+
+test('after a restart, a site closed by hand stays closed', async () => {
+  const fake = fakeStore({ siteClosed: true, autoClosed: false });
+  const check = await startOutageWatch({
+    services: [{ name: 'ZET vozni red', critical: true, healthy: () => true }],
+    failAfterMs: 10 * minute,
+    notify: async () => {},
+    store: fake
+  });
+  await check(0);
+  await check(20 * minute);
+  assert.deepEqual(fake.store, { settings: { siteClosed: true }, state: false, audits: [] });
 });

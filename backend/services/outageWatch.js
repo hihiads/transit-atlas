@@ -31,3 +31,19 @@ export function createOutageWatch({ services, failAfterMs, notify, setAutoClosed
     return auto;
   };
 }
+
+// store: { readState, writeState, readSettings, saveSettings, audit }. Stanje se čita pri pokretanju,
+// pa zatvaranje koje je watch napravio preživi restart. Ručno zatvorenu stranicu nikad ne otvara.
+export async function startOutageWatch({ services, failAfterMs, notify, store }) {
+  return createOutageWatch({
+    services,
+    failAfterMs,
+    notify,
+    autoClosed: await store.readState(),
+    setAutoClosed: async (closed, reason) => {
+      await store.saveSettings({ ...(await store.readSettings()), siteClosed: closed });
+      await store.writeState(closed);
+      await store.audit(closed ? 'site.auto-closed' : 'site.auto-reopened', reason);
+    }
+  });
+}
