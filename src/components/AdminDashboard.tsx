@@ -59,6 +59,16 @@ export function DashboardControls({ request, onSave }: { request: AdminRequest; 
   const empty = { hideLiveVehicles: false, pauseReports: false, statusMessage: '', siteClosed: false };
   const panel = usePanel<typeof empty | null>(request, path, null);
   const draft = panel.data ?? empty;
+  const [testMessage, setTestMessage] = useState('');
+  async function sendTestMail() {
+    setTestMessage(t("Šaljem…"));
+    try {
+      const result = await request<{ sent: boolean }>('/dashboard/ops-alert-test', edit('POST'));
+      setTestMessage(result.sent ? t("Test mail poslan na adresu za obavijesti.") : t("SMTP nije postavljen na serveru."));
+    } catch {
+      setTestMessage(t("Slanje test maila nije uspjelo."));
+    }
+  }
   return <AdminSection title="Održavanje i status">
     <form className="space-y-3" onSubmit={event => {
       event.preventDefault();
@@ -88,6 +98,10 @@ export function DashboardControls({ request, onSave }: { request: AdminRequest; 
       </fieldset>
     </form>
     <Result message={panel.message} />
+    <div className="mt-4 space-y-2 border-t border-slate-200 pt-3">
+      <button type="button" className={button} onClick={() => void sendTestMail()}>{t("Pošalji test mail o prekidu")}</button>
+      <Result message={testMessage} />
+    </div>
   </AdminSection>;
 }
 
