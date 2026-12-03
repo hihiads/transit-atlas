@@ -101,3 +101,38 @@ test('a vehicle that has not moved gets a two-point path at its position', () =>
   assert.deepEqual(path[0], still);
   assert.deepEqual(path[1], still);
 });
+
+// Distance in meters from a point to the nearest segment of a route (independent of routePath.ts)
+function metersToRoute(point, route) {
+  const k = Math.cos((point.lat * Math.PI) / 180) * 111320;
+  let best = Infinity;
+  for (let i = 1; i < route.length; i++) {
+    const [aLat, aLon] = route[i - 1], [bLat, bLon] = route[i];
+    const ax = (aLon - point.lon) * k, ay = (aLat - point.lat) * 111320;
+    const dx = (bLon - point.lon) * k - ax, dy = (bLat - point.lat) * 111320 - ay;
+    const lengthSquared = dx * dx + dy * dy;
+    const f = lengthSquared === 0 ? 0 : Math.max(0, Math.min(1, -(ax * dx + ay * dy) / lengthSquared));
+    best = Math.min(best, Math.hypot(ax + dx * f, ay + dy * f));
+  }
+  return best;
+}
+
+test('a bus turning a block corner between two updates stays on the street, while the straight line cuts through the block', () => {
+  // Street grid corner: south edge, then east edge going north
+  const block = [[45.8, 15.9], [45.8, 15.902], [45.8015, 15.902], [45.8015, 15.9]];
+  const from = { lat: 45.8, lon: 15.9015 };
+  const to = { lat: 45.80075, lon: 15.902 };
+
+  const path = pathAlongShape(block, from, to);
+  assert.ok(path, 'bus is on the street');
+  const frames = Array.from({ length: 101 }, (_, i) => pointAlong(path, i / 100));
+  const worstOnStreet = Math.max(...frames.map(frame => metersToRoute(frame, block)));
+  assert.ok(worstOnStreet < 1, `every animation frame is on the street, worst ${worstOnStreet.toFixed(2)} m`);
+
+  const straight = Array.from({ length: 101 }, (_, i) => ({
+    lat: from.lat + ((to.lat - from.lat) * i) / 100,
+    lon: from.lon + ((to.lon - from.lon) * i) / 100,
+  }));
+  const worstStraight = Math.max(...straight.map(point => metersToRoute(point, block)));
+  assert.ok(worstStraight > 20, `straight line would be ${worstStraight.toFixed(1)} m off the street`);
+});
