@@ -133,6 +133,17 @@ body {
   animation: rise 0.7s ease 3.6s both;
 }
 
+.notice {
+  margin: 14px auto 0;
+  max-width: 34ch;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--teal) 14%, transparent);
+  color: var(--ink);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
 .loader {
   margin: 22px auto 0;
   width: 44px;

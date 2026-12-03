@@ -818,5 +818,7 @@
   "Pošalji test mail o prekidu": "Send test outage mail",
   "ZET i HŽPP": "ZET and HŽPP",
   "Uredi": "Edit",
-  "Učitavanje…": "Loading…"
+  "Učitavanje…": "Loading…",
+  "Ne mogu učitati stanice. Provjeri vezu.": "Can't load stations. Check your connection.",
+  "Pokušaj ponovo": "Try again"
 }
