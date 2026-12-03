@@ -3,18 +3,21 @@ import { Marker, Popup, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import { relativeUpdateTime, t } from '../services/i18n';
 import { moveMarker, stopMarker } from '../services/markerMotion';
+import { pathAlongShape } from '../services/routePath';
 import { Vehicle } from '../types';
 import { applyVehiclePose, vehicleIcon } from './vehicleIcon';
 
 interface VehicleMarkerProps {
   vehicle: Vehicle;
   bearing: number | null;
+  /** Trasa vozila ([lat, lon] točke), da se bus pomiče duž ulica, a ne preko zgrada */
+  shape?: [number, number][];
   /** Skočni prozor se stvara samo za odabrano vozilo (ne za svih ~340), jer je izrada skupa */
   showPopup?: boolean;
   onClick: (vehicle: Vehicle) => void;
 }
 
-function VehicleMarker({ vehicle, bearing, showPopup = false, onClick }: VehicleMarkerProps) {
+function VehicleMarker({ vehicle, bearing, shape, showPopup = false, onClick }: VehicleMarkerProps) {
   const map = useMap();
   const markerRef = useRef<L.Marker>(null);
   // Pozicija koju Marker dobiva ostaje ista; dalje je glatko pomičemo sami (markerMotion)
@@ -25,7 +28,12 @@ function VehicleMarker({ vehicle, bearing, showPopup = false, onClick }: Vehicle
   );
 
   useEffect(() => {
-    if (markerRef.current) moveMarker(markerRef.current, L.latLng(vehicle.lat, vehicle.lon), map.getBounds().pad(0.5));
+    const marker = markerRef.current;
+    if (!marker) return;
+    const from = marker.getLatLng();
+    // Bez trase, ili ako vozilo nije na njoj, pomak je ravan
+    const route = shape ? pathAlongShape(shape, { lat: from.lat, lon: from.lng }, { lat: vehicle.lat, lon: vehicle.lon }) ?? undefined : undefined;
+    moveMarker(marker, L.latLng(vehicle.lat, vehicle.lon), map.getBounds().pad(0.5), undefined, route);
   }, [vehicle.lat, vehicle.lon, map]);
 
   useEffect(() => () => { if (markerRef.current) stopMarker(markerRef.current); }, []);

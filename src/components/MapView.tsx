@@ -170,12 +170,14 @@ function StopMarkers({ stops, onStopClick }: { stops: Stop[]; onStopClick: (stop
 const DENSE_ENTER = 200;
 const DENSE_EXIT = 150;
 
-function VehicleMarkers({ vehicles, headings, selectedId, onClick }: {
+function VehicleMarkers({ vehicles, headings, shapes, selectedId, onClick }: {
   vehicles: Vehicle[];
   headings: HeadingTracker;
+  shapes: TransitShape[];
   selectedId: string | null;
   onClick: (vehicle: Vehicle) => void;
 }) {
+  const shapeCoordinates = useMemo(() => new Map(shapes.map(shape => [shape.id, shape.coordinates] as const)), [shapes]);
   const map = useMap();
   const [bounds, setBounds] = useState(() => map.getBounds().pad(0.6));
   useMapEvents({ moveend: () => setBounds(map.getBounds().pad(0.6)) });
@@ -196,6 +198,7 @@ function VehicleMarkers({ vehicles, headings, selectedId, onClick }: {
           key={vehicle.id}
           vehicle={vehicle}
           bearing={headings.get(vehicle.id)}
+          shape={vehicle.shapeId ? shapeCoordinates.get(vehicle.shapeId) : undefined}
           showPopup={vehicle.id === selectedId}
           onClick={onClick}
         />
@@ -293,7 +296,7 @@ export default function MapView({
       {showStops && <StopMarkers stops={stops} onStopClick={onStopClick} />}
 
       {/* Vozila */}
-      <VehicleMarkers vehicles={vehicles} headings={headings.current} selectedId={selectedVehicleId} onClick={onVehicleClick} />
+      <VehicleMarkers vehicles={vehicles} headings={headings.current} shapes={shapes} selectedId={selectedVehicleId} onClick={onVehicleClick} />
     </MapContainer>
     </div>
   );

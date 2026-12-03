@@ -820,5 +820,14 @@
   "Uredi": "Edit",
   "Učitavanje…": "Loading…",
   "Ne mogu učitati stanice. Provjeri vezu.": "Can't load stations. Check your connection.",
-  "Pokušaj ponovo": "Try again"
+  "Pokušaj ponovo": "Try again",
+  "Vozila viđena": "Vehicles seen",
+  "Rijetka vozila": "Rare vehicles",
+  "Niskopodna vozila": "Low-floor vehicles",
+  "Visokopodna vozila": "High-floor vehicles",
+  "Tramvaji nepoznatog modela": "Trams of unknown model",
+  "Dnevni pregled": "Daily overview",
+  "Danas i jučer iz dnevne aktivnosti i povijesti vozila.": "Today and yesterday, from daily activity and vehicle history.",
+  "Pokazatelj": "Measure",
+  "Jučer": "Yesterday"
 }

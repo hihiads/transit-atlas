@@ -1,11 +1,12 @@
 import L from 'leaflet';
+import { pointAlong, type LatLon } from './routePath';
 
 // Vozilo se u feedu pomakne otprilike svakih 10 s; klizimo do nove pozicije malo kraće od toga
 export const MOTION_MS = 9000;
 // Veći skokovi (npr. vozilo je dugo bilo nevidljivo) ne animiraju se nego se marker odmah premjesti
 const SNAP_METERS = 1200;
 
-interface Motion { from: L.LatLng; to: L.LatLng; start: number; duration: number; }
+interface Motion { path: LatLon[]; start: number; duration: number; }
 
 const motions = new Map<L.Marker, Motion>();
 let frame = 0;
@@ -25,10 +26,8 @@ function tick(now: number) {
     lastFrame = now;
     for (const [marker, motion] of motions) {
       const progress = Math.min(1, (now - motion.start) / motion.duration);
-      marker.setLatLng([
-        motion.from.lat + (motion.to.lat - motion.from.lat) * progress,
-        motion.from.lng + (motion.to.lng - motion.from.lng) * progress,
-      ]);
+      const position = pointAlong(motion.path, progress);
+      marker.setLatLng([position.lat, position.lon]);
       if (progress >= 1) motions.delete(marker);
     }
   }
@@ -45,10 +44,11 @@ export function setMotionPaused(value: boolean) {
 }
 
 /**
- * Glatko pomiče marker od trenutne pozicije (i usred prethodnog pomaka) do `to`.
+ * Glatko pomiče marker od trenutne pozicije (i usred prethodnog pomaka) do `to`, po `route` ako je zadan
+ * (točke od trenutne pozicije do `to`, npr. duž trase), inače ravno.
  * Vozila izvan `visibleBounds` ne animiraju se, nego se odmah premjeste.
  */
-export function moveMarker(marker: L.Marker, to: L.LatLng, visibleBounds?: L.LatLngBounds, duration = MOTION_MS) {
+export function moveMarker(marker: L.Marker, to: L.LatLng, visibleBounds?: L.LatLngBounds, duration = MOTION_MS, route?: LatLon[]) {
   const from = marker.getLatLng();
   const distance = from.distanceTo(to);
   if (distance < 0.5) { motions.delete(marker); return; }
@@ -58,7 +58,8 @@ export function moveMarker(marker: L.Marker, to: L.LatLng, visibleBounds?: L.Lat
     marker.setLatLng(to);
     return;
   }
-  motions.set(marker, { from, to, start: performance.now(), duration });
+  const path = route ?? [{ lat: from.lat, lon: from.lng }, { lat: to.lat, lon: to.lng }];
+  motions.set(marker, { path, start: performance.now(), duration });
   if (!frame && !paused) frame = requestAnimationFrame(tick);
 }
 
