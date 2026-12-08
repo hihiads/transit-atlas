@@ -389,7 +389,10 @@ async function loadGtfsData() {
       const listing = await fetchFeed(`${allowedOrigin}/gtfs2`, { ...options, maxBytes: 2 * 1024 * 1024, timeout: 15_000 });
       if (listing.ok) {
         const html = await listing.text();
-        const latestZip = html.match(/href=["']([^"']*scheduled-\d{3}-\d{6}\.zip)["']/i)?.[1];
+        // Stranica ne mora navoditi najnoviji vozni red prvi: uzmi onaj s najvećim datumom i brojem
+        const zipKey = href => href.match(/scheduled-(\d{3})-(\d{6})\.zip$/i).slice(1).reverse().join('');
+        const latestZip = [...html.matchAll(/href=["']([^"']*scheduled-\d{3}-\d{6}\.zip)["']/gi)]
+          .map(match => match[1]).sort((a, b) => zipKey(b).localeCompare(zipKey(a)))[0];
         if (latestZip) response = await fetchFeed(new URL(latestZip, allowedOrigin), options);
       } else {
         listing.body?.destroy();
