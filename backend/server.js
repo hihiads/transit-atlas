@@ -1117,7 +1117,15 @@ app.get('/api/vehicle/:vehicleId', asyncRoute(async (req, res) => {
   res.json({
     ...vehicle,
     progressSource: reportedSequence !== null ? 'live' : currentSequence !== null ? 'estimated' : 'unavailable',
-    stops: currentSequence === null ? withStatus : tripEtas(vehicle, withStatus, realtime)
+    stops: currentSequence === null ? withStatus : tripEtas(vehicle, withStatus, realtime),
+    // Zašto vožnja nema stanica: vidljivo u prozoru vozila, bez pristupa logu servera
+    ...(stops.length ? {} : { timetableDiagnostic: {
+      tripId: vehicle.tripId ?? null,
+      tripInTimetable: gtfsData.tripsById?.has(String(vehicle.tripId ?? '').trim()) ?? false,
+      indexedTrips: gtfsData.stopTimesByTrip?.size ?? 0,
+      timetableLoadedAt: lastGtfsUpdate,
+      timetableError: gtfsLoadError
+    } })
   });
 }));
 

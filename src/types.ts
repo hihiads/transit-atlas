@@ -126,6 +126,7 @@ export interface StopDeparturesResponse {
 
 export interface VehicleProfile extends Vehicle {
   progressSource: 'live' | 'estimated' | 'unavailable';
+  timetableDiagnostic?: { tripId: string | null; tripInTimetable: boolean; indexedTrips: number; timetableLoadedAt: string | null; timetableError: string | null };
   stops: {
     id: string;
     name: string;
