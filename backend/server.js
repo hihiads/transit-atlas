@@ -146,6 +146,7 @@ let beogradLoaded = false;
 let beogradLastUpdate = null;
 
 let lastGtfsUpdate = null;
+let lastAutoTimetableRefresh = 0;
 let gtfsLoaded = false;
 let gtfsLoadError = null;
 let gtfsLoadInProgress = false;
@@ -671,6 +672,14 @@ async function fetchRealtimeVehiclesFromZet() {
     await markRareVehicles(vehicles).catch(error => console.error('[Rare vehicles]', error.name));
     staleVehiclesDropped = staleCount;
     console.log(`[GTFS-RT] ✓ Učitano ${vehicles.length} vozila`);
+    // ZET je objavio novi vozni red: vožnje uživo nisu u učitanom GTFS-u pa vozila nemaju stanice
+    const withTrip = vehicles.filter(vehicle => vehicle.tripId);
+    const unknownTrips = withTrip.filter(vehicle => !tripsById?.has(String(vehicle.tripId).trim())).length;
+    if (gtfsLoaded && unknownTrips > withTrip.length / 2 && Date.now() - lastAutoTimetableRefresh > 30 * 60_000) {
+      lastAutoTimetableRefresh = Date.now();
+      console.warn(`[GTFS Static] ${unknownTrips}/${withTrip.length} vožnji uživo nema u voznom redu, ponovno učitavam`);
+      void loadGtfsData();
+    }
     const vehiclesByTrip = new Map(vehicles.filter(vehicle => vehicle.tripId).map(vehicle => [String(vehicle.tripId), vehicle]));
     return { vehicles, vehiclesByTrip, tripUpdatesByStop, cancelledTrips, delayByTrip, alerts, staleVehiclesDropped: staleCount };
   } catch (error) {
