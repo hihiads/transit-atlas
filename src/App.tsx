@@ -239,10 +239,16 @@ function App() {
       if (idle) idle.call(window, task, { timeout: 1500 });
       else window.setTimeout(task, 300);
     };
+    // Bez trasa vozila se kreću ravno kroz zgrade: dok ih server učitava (npr. nakon restarta), pokušaj ponovno
+    let shapesRetry: number | undefined;
     const loadShapes = () => {
       api.getShapes(selectedCity.id)
-        .then(response => { if (!cancelled) setShapes(response.shapes); })
-        .catch(() => { if (!cancelled) setShapes([]); });
+        .then(response => {
+          if (cancelled) return;
+          setShapes(response.shapes);
+          if (response.status !== 'loaded') shapesRetry = window.setTimeout(loadShapes, 10_000);
+        })
+        .catch(() => { if (!cancelled) shapesRetry = window.setTimeout(loadShapes, 10_000); });
     };
     const startSecondaryLoads = () => {
       if (cancelled) return;
@@ -277,6 +283,7 @@ function App() {
       document.removeEventListener('visibilitychange', onVisibilityChange);
       if (routeRetry !== undefined) window.clearTimeout(routeRetry);
       if (stopsRetry !== undefined) window.clearTimeout(stopsRetry);
+      window.clearTimeout(shapesRetry);
     };
   }, [selectedCity]);
 

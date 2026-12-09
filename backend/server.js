@@ -934,9 +934,10 @@ function servedStopIds(data) {
   const today = zagrebDateParts(new Date());
   const todayKey = `${today.year}${String(today.month).padStart(2, '0')}${String(today.day).padStart(2, '0')}`;
   const cached = servedStopsCache.get(data.stops);
-  if (cached?.todayKey === todayKey && cached.trips === data.trips) return cached.ids;
+  // stopTimes u ključu: zahtjev dok se vozni red još učitava ne smije zaključati prazan popis do sutra
+  if (cached?.todayKey === todayKey && cached.trips === data.trips && cached.stopTimes === data.stopTimesByStop) return cached.ids;
   const ids = computeServedStopIds(data, today);
-  servedStopsCache.set(data.stops, { todayKey, trips: data.trips, ids });
+  servedStopsCache.set(data.stops, { todayKey, trips: data.trips, stopTimes: data.stopTimesByStop, ids });
   return ids;
 }
 

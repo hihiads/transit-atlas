@@ -9,17 +9,29 @@ function toXY(point: LatLon, cosLat: number) {
   return { x: point.lon * cosLat * METERS_PER_DEGREE, y: point.lat * METERS_PER_DEGREE };
 }
 
-// Gdje se točka nalazi na trasi: duljina puta od početka trase i udaljenost od nje
-function locate(xy: { x: number; y: number }[], cumulative: number[], p: { x: number; y: number }) {
-  let best = { arc: 0, off: Infinity };
+// Odstupanje GPS-a: dio trase do toliko dalji od najbližeg još je mogući položaj vozila
+const GPS_TOLERANCE_METERS = 30;
+// Vozilo na stanici smije GPS-om "skočiti" malo unatrag
+const BACKWARD_JITTER_METERS = 20;
+
+// Gdje se točka nalazi na trasi: duljina puta od početka trase i udaljenost od nje.
+// S `fromArc` bira najbliži mogući položaj ispred vozila, ne globalno najbliži: trasa koja istom ulicom
+// ide tamo i natrag, ima petlju na okretištu ili se križa sama sa sobom inače se prilijepi na krivi krak.
+function locate(xy: { x: number; y: number }[], cumulative: number[], p: { x: number; y: number }, fromArc?: number) {
+  const candidates: { arc: number; off: number }[] = [];
   for (let i = 1; i < xy.length; i++) {
     const dx = xy[i].x - xy[i - 1].x, dy = xy[i].y - xy[i - 1].y;
     const lengthSquared = dx * dx + dy * dy;
     const f = lengthSquared === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - xy[i - 1].x) * dx + (p.y - xy[i - 1].y) * dy) / lengthSquared));
     const off = Math.hypot(p.x - (xy[i - 1].x + dx * f), p.y - (xy[i - 1].y + dy * f));
-    if (off < best.off) best = { arc: cumulative[i - 1] + f * Math.sqrt(lengthSquared), off };
+    candidates.push({ arc: cumulative[i - 1] + f * Math.sqrt(lengthSquared), off });
   }
-  return best;
+  const best = candidates.reduce((a, b) => (b.off < a.off ? b : a), { arc: 0, off: Infinity });
+  if (fromArc === undefined) return best;
+  const ahead = candidates
+    .filter(c => c.off <= best.off + GPS_TOLERANCE_METERS && c.arc >= fromArc - BACKWARD_JITTER_METERS)
+    .reduce<{ arc: number; off: number } | null>((a, b) => (!a || b.arc < a.arc ? b : a), null);
+  return ahead ?? best;
 }
 
 /**
@@ -35,7 +47,7 @@ export function pathAlongShape(shape: [number, number][], from: LatLon, to: LatL
 
   const fromXY = toXY(from, cosLat), toXYpoint = toXY(to, cosLat);
   const a = locate(xy, cumulative, fromXY);
-  const b = locate(xy, cumulative, toXYpoint);
+  const b = locate(xy, cumulative, toXYpoint, a.arc);
   if (a.off > MAX_OFF_ROUTE_METERS || b.off > MAX_OFF_ROUTE_METERS) return null;
   // Put po trasi ne smije biti znatno dulji od ravne linije (npr. vozilo je preskočilo petlju)
   const straight = Math.hypot(toXYpoint.x - fromXY.x, toXYpoint.y - fromXY.y);

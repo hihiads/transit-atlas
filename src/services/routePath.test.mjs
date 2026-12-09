@@ -49,7 +49,9 @@ test('a jump that is much longer along the route than in a straight line is reje
   // Loop: start -> east -> north -> west -> back to start. Near the start, the vehicle appears
   // on the last leg, which is almost the whole loop away along the route.
   const loop = [[45.8, 15.9], [45.8, 15.92], [45.81, 15.92], [45.81, 15.9], [45.8, 15.9]];
-  assert.equal(pathAlongShape(loop, { lat: 45.8, lon: 15.9001 }, { lat: 45.8001, lon: 15.9 }), null);
+  const path = pathAlongShape(loop, { lat: 45.8, lon: 15.9001 }, { lat: 45.8001, lon: 15.9 });
+  // Either no route path (straight move) or the short hop near the start, never the trip round the loop
+  assert.ok(path === null || !path.some(point => point.lon === 15.92), 'does not go round the loop');
 });
 
 test('pointAlong moves by length, so the corner sits at the east leg share of the path length', () => {
@@ -135,4 +137,15 @@ test('a bus turning a block corner between two updates stays on the street, whil
   }));
   const worstStraight = Math.max(...straight.map(point => metersToRoute(point, block)));
   assert.ok(worstStraight > 20, `straight line would be ${worstStraight.toFixed(1)} m off the street`);
+});
+
+test('on a street the route runs both ways, a GPS fix nearer the return lane still follows the outbound lane', () => {
+  // East along lat 45.8 to lon 15.92, then back west about 11 m north (opposite lane)
+  const outAndBack = [[45.8, 15.9], [45.8, 15.9075], [45.8, 15.92], [45.8001, 15.92], [45.8001, 15.9]];
+  const from = { lat: 45.8, lon: 15.905 };
+  const to = { lat: 45.80008, lon: 15.91 }; // 9 m from outbound, 2 m from return lane
+  const path = pathAlongShape(outAndBack, from, to);
+  assert.ok(path, 'vehicle follows the route instead of moving straight');
+  assert.ok(path.some(point => point.lon === 15.9075 && point.lat === 45.8), 'passes the outbound vertex');
+  assert.ok(!path.some(point => point.lon === 15.92), 'does not detour around the far turnaround');
 });
