@@ -8,6 +8,7 @@ import VehicleIdentifiers from './VehicleIdentifiers';
 import { relativeUpdateTime, t } from '../services/i18n';
 import { Vehicle } from '../types';
 import { vehicleLowFloor } from '../services/lowFloor';
+import { zetRunNumber } from '../services/runNumber';
 
 interface VehicleCardProps {
   vehicle: Vehicle;
@@ -26,6 +27,7 @@ export default function VehicleCard({ vehicle, onClose, onViewProfile, onRequire
   const [message, setMessage] = useState('');
   const [reported, setReported] = useState(false);
   const lowFloor = vehicleLowFloor(vehicle);
+  const runNumber = zetRunNumber(vehicle.tripId);
 
   async function submitReport(event: FormEvent) {
     event.preventDefault();
@@ -58,7 +60,7 @@ export default function VehicleCard({ vehicle, onClose, onViewProfile, onRequire
             <div className="text-xs text-gray-500 uppercase tracking-wide">
               {vehicle.type === 'bus' ? t("Autobus") : vehicle.type === 'tram' ? t("Tramvaj") : t("Vozilo")}
             </div>
-            <div className="text-lg font-bold leading-tight text-primary md:text-2xl">{t("Linija") + " "}{vehicle.line}</div>
+            <div className="text-lg font-bold leading-tight text-primary md:text-2xl">{t("Linija") + " "}{vehicle.line}{runNumber && <span className="ml-2 text-sm font-semibold text-slate-600 md:text-base">{t("Vozni red") + " "}{runNumber}</span>}</div>
             <p className="mt-0.5 text-sm font-medium leading-snug text-slate-700">{vehicle.direction}</p>
           </div>
           <div className="flex shrink-0 items-center gap-1">
