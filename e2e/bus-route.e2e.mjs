@@ -77,17 +77,24 @@ async function readMarkers(page) {
   }).filter(([label]) => label)));
 }
 
-test('a bus turning a corner on the live map stays on the street', { skip }, async () => {
+async function runScenario({ street, from, to, switchAfterMs = SWITCH_AFTER_MS, runMs = RUN_MS, shapesUnavailableFor = 0, zoom = 17, endsOnRoute = true }) {
   const browser = await chromium.launch();
   try {
     const page = await (await browser.newContext({ viewport: { width: 1400, height: 900 } })).newPage();
-    const switchAt = Date.now() + SWITCH_AFTER_MS;
+    const switchAt = Date.now() + switchAfterMs;
+    const shapesAvailableAt = Date.now() + shapesUnavailableFor;
+    let shapeRequests = 0;
     const json = body => ({ contentType: 'application/json', body: JSON.stringify(body) });
     await page.route(/\/api\//, route => {
       const url = route.request().url();
-      if (/\/cities/.test(url)) return route.fulfill(json([{ id: 'zagreb', name: 'Zagreb', operator: 'ZET', center: [45.80075, 15.9010], zoom: 17, status: 'active', hasRealtime: true, supportedTypes: ['bus', 'tram'] }]));
+      if (/\/cities/.test(url)) return route.fulfill(json([{ id: 'zagreb', name: 'Zagreb', operator: 'ZET', center: [45.80075, 15.9010], zoom, status: 'active', hasRealtime: true, supportedTypes: ['bus', 'tram'] }]));
       if (/\/vehicles\/zagreb/.test(url)) return route.fulfill(json(vehicleResponse(Date.now() < switchAt ? from : to)));
-      if (/\/shapes\/zagreb/.test(url)) return route.fulfill(json({ shapes: [{ id: 'S1', routeId: 'R1', color: '#00aa55', coordinates: street }] }));
+      if (/\/shapes\/zagreb/.test(url)) {
+        shapeRequests++;
+        // Server koji se upravo pokrenuo još nema vozni red
+        if (Date.now() < shapesAvailableAt) return route.fulfill(json({ shapes: [], status: 'unavailable' }));
+        return route.fulfill(json({ shapes: [{ id: 'S1', routeId: 'R1', color: '#00aa55', coordinates: street }], status: 'loaded' }));
+      }
       if (/\/routes\/zagreb/.test(url)) return route.fulfill(json({ routes: [{ id: 'R1', shortName: '1', longName: 'Test', type: 'bus' }], status: 'loaded' }));
       if (/\/stops\/zagreb/.test(url)) return route.fulfill(json({ stops: [], status: 'loaded' }));
       if (/\/auth\/status/.test(url)) return route.fulfill(json({ loginEnabled: false, registrationEnabled: false, authenticationActive: false }));
@@ -100,7 +107,7 @@ test('a bus turning a corner on the live map stays on the street', { skip }, asy
 
     const samples = [];
     const started = Date.now();
-    while (Date.now() - started < RUN_MS) {
+    while (Date.now() - started < runMs) {
       const markers = await readMarkers(page);
       if (markers['1'] && markers.C1 && markers.C2 && markers.C3) {
         const project = projector(calibration.map(point => ({ ...point, ...markers[point.line] })));
@@ -119,7 +126,7 @@ test('a bus turning a corner on the live map stays on the street', { skip }, asy
     for (const sample of samples) {
       worst = Math.max(worst, distanceToPolyline(sample.bus, streetAt(sample.project)));
     }
-    assert.ok(worst <= TOLERANCE_PX, `bus stayed on the street, worst ${worst.toFixed(1)} px`);
+    if (endsOnRoute) assert.ok(worst <= TOLERANCE_PX, `bus stayed on the street, worst ${worst.toFixed(1)} px`);
 
     // The bus really moved: it started on the south edge and ended on the east edge
     const last = samples[samples.length - 1];
@@ -127,7 +134,37 @@ test('a bus turning a corner on the live map stays on the street', { skip }, asy
     assert.ok(distanceTo(last.bus, toAt(last.project)) <= TOLERANCE_PX, 'bus reached the corner-side end point');
     const midway = samples.filter(sample => distanceTo(sample.bus, fromAt(sample.project)) > 10 && distanceTo(sample.bus, toAt(sample.project)) > 10);
     assert.ok(midway.length >= 5, `bus was seen between the two positions (${midway.length} samples)`);
+    return { shapeRequests, samples };
   } finally {
     await browser.close();
   }
+}
+
+test('a bus turning a corner on the live map stays on the street', { skip }, async () => {
+  await runScenario({ street, from, to });
+});
+
+test('route shapes are fetched again after a server restart answered unavailable', { skip }, async () => {
+  // Trase stižu tek nakon ~12 s (ponovni pokušaj svakih 10 s), autobus skoči kasnije
+  const { shapeRequests } = await runScenario({ street, from, to, shapesUnavailableFor: 4000, switchAfterMs: 18000, runMs: 36000 });
+  assert.ok(shapeRequests >= 2, `shapes requested again (${shapeRequests} requests)`);
+});
+
+test('on a two-way street a GPS fix nearer the opposite lane still moves along the bus lane', { skip }, async () => {
+  // Istok po lat 45.8 s jednim vrhom, okretište, pa natrag zapadno 11 m sjevernije
+  const twoWay = [[45.8, 15.9], [45.8, 15.9012], [45.8, 15.903], [45.8001, 15.903], [45.8001, 15.9]];
+  const { samples } = await runScenario({ street: twoWay, from: { lat: 45.8, lon: 15.9005 }, to: { lat: 45.80008, lon: 15.9020 }, zoom: 18, endsOnRoute: false });
+  // GPS točka je izvan traka, pa autobus nakon zadnjeg vrha ide dijagonalno do nje; provjerava se dio prije vrha.
+  // Do vrha na 15.9012 autobus ide po svom traku (lat 45.8). Ravna linija prema GPS točki bila bi ~3 m (~7 px) sjevernije.
+  let worst = 0;
+  for (const { bus, project } of samples) {
+    const vertex = project({ lat: 45.8, lon: 15.9012 });
+    if (bus.x >= vertex.x - 2) continue;
+    const lane = [project({ lat: 45.8, lon: 15.9 }), vertex];
+    worst = Math.max(worst, distanceToPolyline(bus, lane));
+  }
+  assert.ok(worst <= TOLERANCE_PX, `bus kept to its own lane before the vertex, worst ${worst.toFixed(1)} px`);
+  // Nikad ne obilazi okretište na 15.903
+  const turnaround = samples.filter(({ bus, project }) => bus.x > project({ lat: 45.8, lon: 15.9025 }).x);
+  assert.equal(turnaround.length, 0, 'bus did not drive round the turnaround');
 });

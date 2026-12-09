@@ -17,7 +17,7 @@ import authRoutes from './routes/auth.js';
 import adminRoutes from './routes/admin.js';
 import { publicVehiclePhotos } from './routes/vehiclePhotos.js';
 import { zetVehicleId } from './services/zetFleet.js';
-import { servedStopIds as computeServedStopIds } from './services/servedStops.js';
+import { cachedServedStopIds } from './services/servedStops.js';
 import { sendStaticJson } from './services/staticJson.js';
 import { simplifyShape } from './services/simplifyShape.js';
 import { staticOptions } from './services/staticAssets.js';
@@ -928,17 +928,9 @@ app.get('/api/cities', (req, res) => {
   }]);
 });
 
-const servedStopsCache = new WeakMap();
 // Stajališta s barem jednim polaskom u voznom redu u idućih 14 dana; ostala se ne prikazuju.
 function servedStopIds(data) {
-  const today = zagrebDateParts(new Date());
-  const todayKey = `${today.year}${String(today.month).padStart(2, '0')}${String(today.day).padStart(2, '0')}`;
-  const cached = servedStopsCache.get(data.stops);
-  // stopTimes u ključu: zahtjev dok se vozni red još učitava ne smije zaključati prazan popis do sutra
-  if (cached?.todayKey === todayKey && cached.trips === data.trips && cached.stopTimes === data.stopTimesByStop) return cached.ids;
-  const ids = computeServedStopIds(data, today);
-  servedStopsCache.set(data.stops, { todayKey, trips: data.trips, stopTimes: data.stopTimesByStop, ids });
-  return ids;
+  return cachedServedStopIds(data, zagrebDateParts(new Date()));
 }
 
 const stopsPayloadCache = new WeakMap();

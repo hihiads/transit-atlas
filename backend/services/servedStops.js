@@ -68,3 +68,17 @@ export function servedStopIds(data, today, days = SERVED_HORIZON_DAYS) {
   }
   return ids;
 }
+
+const servedCache = new WeakMap();
+/**
+ * servedStopIds za danas, izračunat jednom po danu i voznom redu.
+ * stopTimes u ključu: zahtjev dok se vozni red još učitava ne smije zaključati prazan popis do sutra.
+ */
+export function cachedServedStopIds(data, today) {
+  const todayKey = `${today.year}${String(today.month).padStart(2, '0')}${String(today.day).padStart(2, '0')}`;
+  const cached = servedCache.get(data.stops);
+  if (cached?.todayKey === todayKey && cached.trips === data.trips && cached.stopTimes === data.stopTimesByStop) return cached.ids;
+  const ids = servedStopIds(data, today);
+  servedCache.set(data.stops, { todayKey, trips: data.trips, stopTimes: data.stopTimesByStop, ids });
+  return ids;
+}

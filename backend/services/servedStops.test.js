@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { servedStopIds, servicesRunningWithin } from './servedStops.js';
+import { cachedServedStopIds, servedStopIds, servicesRunningWithin } from './servedStops.js';
 
 // 2026-11-30 je ponedjeljak
 const today = { year: 2026, month: 11, day: 30 };
@@ -66,4 +66,15 @@ test('works with plain stop_times rows too', () => {
   ];
   const ids = servedStopIds({ calendar, calendarDates, trips, stopTimes }, today, 14);
   assert.deepEqual([...ids], ['A']);
+});
+
+test('a request while stop times are still loading does not lock an empty list for the day', () => {
+  // Pri pokretanju servera stops i trips su već objavljeni, a stopTimesByStop je još prazan
+  const data = { stops: [{ stop_id: 'A' }], trips, calendar, calendarDates, stopTimesByStop: new Map() };
+  assert.equal(cachedServedStopIds(data, today).size, 0);
+  // Učitavanje završi: isti stops i trips, novi indeks polazaka
+  data.stopTimesByStop = new Map([['A', [0, 28800, 1]]]);
+  assert.deepEqual([...cachedServedStopIds(data, today)], ['A']);
+  // Isti dan, isti podaci: vraća spremljeni rezultat
+  assert.equal(cachedServedStopIds(data, today), cachedServedStopIds(data, today));
 });
