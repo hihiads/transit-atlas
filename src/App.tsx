@@ -41,7 +41,8 @@ function App() {
   const [selectedVehicle, setSelectedVehicle] = useState<Vehicle | null>(null);
   const [profileVehicle, setProfileVehicle] = useState<Vehicle | null>(null);
   const [selectedStop, setSelectedStop] = useState<Stop | null>(null);
-  const [showSchedule, setShowSchedule] = useState(false);
+  // 'stop' opens the selected stop's departures, 'menu' starts from the line list
+  const [showSchedule, setShowSchedule] = useState<false | 'stop' | 'menu'>(false);
   const [showVehicleSearch, setShowVehicleSearch] = useState(false);
   const [showMapMenu, setShowMapMenu] = useState(false);
   const [darkMode, setDarkMode] = useState(() => readTheme() === 'dark');
@@ -477,6 +478,7 @@ function App() {
         }} />}
         menuContent={<>
           <LanguageSelect />
+          <button type="button" onClick={() => { setShowMapMenu(false); setShowSchedule('menu'); }} className="mb-2 min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-left text-sm font-semibold text-slate-800 shadow-sm">{t("Vozni red")}</button>
           <a href="/vehicle-history" className="mb-2 flex min-h-11 items-center rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-800 shadow-sm">{t("Povijest vozila")}</a>
           <button type="button" aria-pressed={darkMode} onClick={() => setDarkMode(enabled => !enabled)} className="mb-2 min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-left text-sm font-semibold text-slate-800 shadow-sm">{darkMode ? t("☀️ Svijetli način rada") : t("🌙 Tamni način rada")}</button>
           <VehicleIconPicker value={vehicleIconStyle} onChange={setVehicleIconStyle} />
@@ -576,7 +578,7 @@ function App() {
             <button
               onClick={event => {
                 reportActivity(event.nativeEvent);
-                setShowSchedule(true);
+                setShowSchedule('stop');
               }}
               className="w-full bg-primary text-white py-2 rounded-lg hover:bg-blue-700"
             >{t("Pogledaj polaske")}</button>
@@ -587,7 +589,7 @@ function App() {
       {showSchedule && (
         <Suspense fallback={<div className="fixed inset-0 z-[1500] flex items-center justify-center bg-white"><TransitLoadingAnimation mode="bus" label={t("Učitavam linije i stanice…")} /></div>}><SchedulePanel
           cityId={selectedCity.id}
-          initialStopId={selectedStop?.id}
+          initialStopId={showSchedule === 'stop' ? selectedStop?.id : undefined}
           onClose={() => setShowSchedule(false)}
           onRequireLogin={() => setShowAuthModal(true)}
         /></Suspense>
