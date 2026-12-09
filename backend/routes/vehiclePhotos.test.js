@@ -10,10 +10,8 @@ test('bounds and verifies photo uploads, publishes sanitized images and prevents
   process.env.MONGODB_URI = 'mongodb://127.0.0.1/fixture';
   const records = new Map();
   const collection = {
-    findOne: async filter => {
-      const row = records.get(filter._id);
-      return row && (!filter.revision || row.revision === filter.revision) ? row : null;
-    },
+    findOne: async filter => records.get(filter._id) ?? null,
+    deleteOne: async filter => records.delete(filter._id),
     insertOne: async row => {
       if (records.has(row._id)) throw Object.assign(new Error('Duplicate'), { code: 11000 });
       records.set(row._id, row);
@@ -79,9 +77,37 @@ test('bounds and verifies photo uploads, publishes sanitized images and prevents
   assert.equal(photo.width, 20);
   assert.equal((await start('contributor', original.length)).status, 409);
 
-  const replacement = await (await start('admin', original.length, 'Replacement')).json();
-  await send(`/uploads/${replacement.token}/0`, 'PUT', 'admin', original);
-  assert.equal((await send(`/uploads/${replacement.token}/finish`, 'POST', 'admin')).status, 201);
-  assert.equal(records.get('554').model, 'Replacement');
+  const addAsAdmin = async model => {
+    const response = await start('admin', original.length, model);
+    if (response.status !== 201) return response.status;
+    const { token: adminToken } = await response.json();
+    await send(`/uploads/${adminToken}/0`, 'PUT', 'admin', original);
+    return (await send(`/uploads/${adminToken}/finish`, 'POST', 'admin')).status;
+  };
+  assert.equal(await addAsAdmin('Second'), 201);
+  assert.equal(records.get('554').model, 'Second');
+  const both = await (await fetch(`${origin}/photos/554`)).json();
+  assert.equal(both.revisions.length, 2);
+  assert.equal(both.revision, metadata.revision);
+  assert.equal((await fetch(`${origin}/photos/554/${both.revisions[1]}.webp`)).status, 200);
+
+  assert.equal((await send(`/uploads/photos/554/${metadata.revision}`, 'DELETE', 'contributor')).status, 403);
+  assert.equal((await send(`/uploads/photos/554/${metadata.revision}`, 'DELETE', 'admin')).status, 204);
   assert.equal((await fetch(`${origin}/photos/554/${metadata.revision}.webp`)).status, 404);
+  assert.deepEqual((await (await fetch(`${origin}/photos/554`)).json()).revisions, [both.revisions[1]]);
+
+  for (let count = 1; count < 6; count++) assert.equal(await addAsAdmin('Full'), 201);
+  assert.equal(await addAsAdmin('Too many'), 409);
+
+  // A record saved before several photos per vehicle is still served and extended
+  const legacyRevision = '00000000-0000-4000-8000-000000000000';
+  records.set('600', { _id: '600', model: 'Legacy', revision: legacyRevision, data: Buffer.from('legacy') });
+  assert.deepEqual(await (await fetch(`${origin}/photos/600`)).json(), { model: 'Legacy', revision: legacyRevision, revisions: [legacyRevision] });
+  assert.equal(await (await fetch(`${origin}/photos/600/${legacyRevision}.webp`)).text(), 'legacy');
+  const legacyStart = await send('/uploads', 'POST', 'admin', { id: '600', model: 'Legacy', bytes: original.length });
+  const { token: legacyToken } = await legacyStart.json();
+  await send(`/uploads/${legacyToken}/0`, 'PUT', 'admin', original);
+  assert.equal((await send(`/uploads/${legacyToken}/finish`, 'POST', 'admin')).status, 201);
+  assert.equal(records.get('600').photos.length, 2);
+  assert.equal(records.get('600').photos[0].revision, legacyRevision);
 });

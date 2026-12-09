@@ -198,7 +198,7 @@ export default function AdminPanel() {
           {tab === 'content' && <>
             <DashboardBulletins request={request} />
             <DashboardRareVehicles request={request} />
-            <AdminVehiclePhoto request={request} />
+            <AdminVehiclePhoto request={request} admin />
             <AdminSection title="Postojeća naslovna najava"><AdminAnnouncement request={request} /></AdminSection>
           </>}
           {tab === 'reports' && <><DashboardReports request={request} /><DashboardFeedback request={request} /></>}

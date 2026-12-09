@@ -35,6 +35,9 @@ const tramModel = /\b(?:tatra|tmk|crotram|kon[čc]ar|gt6m|adtranz|duewag)\b/i;
  * Safe to run on every start: it only touches records that are still unprefixed, and it finishes a move
  * that an earlier run left half done.
  */
+// A photo record holds `photos: [{ revision }]`, or one top-level `revision` if saved before several photos.
+const revisions = doc => String(doc.photos?.map(photo => photo.revision) ?? doc.revision);
+
 export async function migrateTramIds(db, log = console) {
   const moved = { rareVehicles: 0, follows: 0, photos: 0, skipped: [] };
   const rare = db.collection('dashboard_rare_vehicles');
@@ -69,10 +72,10 @@ export async function migrateTramIds(db, log = console) {
     if (isZetTramId(_id) || !tramModel.test(model ?? '')) continue;
     const target = zetTramIdFor(_id);
     if (!target) continue;
-    const existing = await photos.findOne({ _id: target }, { projection: { revision: 1 } });
+    const existing = await photos.findOne({ _id: target }, { projection: { revision: 1, 'photos.revision': 1 } });
     const photo = await photos.findOne({ _id });
     if (!photo) continue;
-    if (existing && existing.revision !== photo.revision) {
+    if (existing && revisions(existing) !== revisions(photo)) {
       moved.skipped.push(`photo ${_id}: ${target} already has another photo`);
       continue;
     }
