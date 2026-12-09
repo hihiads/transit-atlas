@@ -44,7 +44,7 @@ import { redirectAdminHome, requireAdminAccess } from './middleware/adminAccess.
 import { attachUser, requireAuth } from './middleware/auth.js';
 import { activateAuthentication, getAuthenticationSessionMiddleware } from './services/authRuntime.js';
 import { getRuntimeSettings, isAuthenticationEnabled, loadRuntimeSettings, missingAuthenticationEnvironment } from './config/runtimeSettings.js';
-import { getAllowedOrigins, requireTrustedOrigin } from './config/origins.js';
+import { getAllowedOrigins, isNativeAppOrigin, requireTrustedOrigin } from './config/origins.js';
 import { createTrustProxy } from './config/trustProxy.js';
 
 const app = express();
@@ -108,7 +108,8 @@ app.use(['/api', '/hzpp-api'], (req, res, next) => {
 }, cors((req, callback) => {
   const origin = req.get('origin');
   const isApi = req.baseUrl.toLowerCase() === '/api';
-  const allow = allowedOrigins.has(origin) && !(isApi && /^\/admin(?:\/|$)/i.test(req.path));
+  // Android/iOS aplikacija zove API s nativnog ishodišta i bez APP_ORIGIN mora moći čitati podatke
+  const allow = (allowedOrigins.has(origin) || isNativeAppOrigin(origin)) && !(isApi && /^\/admin(?:\/|$)/i.test(req.path));
   callback(null, { origin: allow ? origin : false, credentials: allow && isApi && /^\/auth(?:\/|$)/i.test(req.path) });
 }));
 
