@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { zetTramModel, zetTramNumber } from '../services/zetTramModel';
 import type { AdminRequest } from './AdminDashboard';
 
@@ -43,30 +43,36 @@ export function autofillFields(found: VehicleLookup, current: Partial<Fields>, p
 
 /**
  * Looks up a typed ZET ID and fills the form with the garage number, model and source.
- * Anything typed by hand is kept.
+ * Anything typed by hand is kept. `notFound` is true when no tram or bus uses the typed ID.
  */
 export function useVehicleAutofill(request: AdminRequest, pick: (found: VehicleLookup[]) => VehicleLookup | undefined,
   apply: (fill: (current: Partial<Fields>) => Partial<VehicleLookup>, found: VehicleLookup) => void) {
   const filled = useRef<Partial<Fields>>({});
   const timer = useRef<number>();
   const active = useRef<AbortController>();
+  const [notFound, setNotFound] = useState(false);
   const latest = useRef({ pick, apply });
   latest.current = { pick, apply };
 
   useEffect(() => () => { window.clearTimeout(timer.current); active.current?.abort(); }, []);
 
-  return (id: string) => {
+  const autofill = (id: string) => {
     window.clearTimeout(timer.current);
     active.current?.abort();
+    setNotFound(false);
     if (!/^\d{1,8}$/.test(id)) return;
     timer.current = window.setTimeout(async () => {
       const controller = new AbortController();
       active.current = controller;
-      const found = latest.current.pick(await lookupVehicle(request, id, controller.signal));
-      if (controller.signal.aborted || !found) return;
+      const all = await lookupVehicle(request, id, controller.signal);
+      if (controller.signal.aborted) return;
+      setNotFound(!all.length);
+      const found = latest.current.pick(all);
+      if (!found) return;
       const previous = filled.current;
       filled.current = { garageNumber: found.garageNumber, model: found.model, source: found.source };
       latest.current.apply(current => autofillFields(found, current, previous), found);
     }, 400);
   };
+  return [autofill, notFound] as const;
 }

@@ -211,11 +211,11 @@ function RareVehicleForm({ request, draft, setDraft, onSubmit, busy, createOnly 
   createOnly?: boolean;
 }) {
   // When both a tram and a bus use this number, keep the vehicle type already chosen.
-  const autofill = useVehicleAutofill(request, found => pickVehicle(found, draft.type),
+  const [autofill, notFound] = useVehicleAutofill(request, found => pickVehicle(found, draft.type),
     fill => setDraft(current => ({ ...current, ...fill(current) })));
   return (
     <form className="grid gap-3 sm:grid-cols-2" onSubmit={event => { event.preventDefault(); onSubmit(); }}>
-      <label className="text-sm">ZET ID<input className={input} inputMode="numeric" pattern="[0-9]{1,8}" required value={draft.id} onChange={event => { setDraft({ ...draft, id: event.target.value }); autofill(event.target.value.trim()); }} /></label>
+      <label className="text-sm">ZET ID<input className={input} inputMode="numeric" pattern="[0-9]{1,8}" required value={draft.id} onChange={event => { setDraft({ ...draft, id: event.target.value }); autofill(event.target.value.trim()); }} />{notFound && <span role="status" className="mt-1 block text-xs font-semibold text-red-700">{t("Vozilo nije pronađeno.")}</span>}</label>
       <label className="text-sm">{t("Vrsta vozila")}<select className={input} value={draft.type} onChange={event => setDraft({ ...draft, type: event.target.value })}>
         <option value="tram">{t("Tramvaj")}</option><option value="bus">{t("Autobus")}</option>
       </select></label>

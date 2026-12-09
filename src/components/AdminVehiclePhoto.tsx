@@ -15,7 +15,7 @@ export default function AdminVehiclePhoto({ request }: { request: AdminRequest }
   const fileInput = useRef<HTMLInputElement>(null);
   const active = useRef<AbortController>();
 
-  const autofill = useVehicleAutofill(request, found => pickVehicle(found),
+  const [autofill, notFound] = useVehicleAutofill(request, found => pickVehicle(found),
     fill => setModel(current => fill({ garageNumber: '', model: current, source: '' }).model ?? current));
 
   useEffect(() => () => active.current?.abort(), []);
@@ -62,7 +62,7 @@ export default function AdminVehiclePhoto({ request }: { request: AdminRequest }
   return <AdminSection title="Fotografija vozila" open>
     <form className="space-y-3" onSubmit={upload}>
       <fieldset className="grid gap-3 sm:grid-cols-2" disabled={progress !== undefined}>
-        <label className="text-sm">{t("ZET ID")}<input className={input} inputMode="numeric" pattern="[0-9]{1,8}" required value={id} onChange={event => { setId(event.target.value); autofill(event.target.value.trim()); }} /></label>
+        <label className="text-sm">{t("ZET ID")}<input className={input} inputMode="numeric" pattern="[0-9]{1,8}" required value={id} onChange={event => { setId(event.target.value); autofill(event.target.value.trim()); }} />{notFound && <span role="status" className="mt-1 block text-xs font-semibold text-red-700">{t("Vozilo nije pronađeno.")}</span>}</label>
         <label className="text-sm">{t("Model")}<input className={input} maxLength={80} required value={model} onChange={event => setModel(event.target.value)} /></label>
         <label className="text-sm sm:col-span-2">{t("Fotografija vozila")}
           <input ref={fileInput} className={input} type="file" accept="image/jpeg,image/png,image/webp" required onChange={event => setFile(event.target.files?.[0])} />
