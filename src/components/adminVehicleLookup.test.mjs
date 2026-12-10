@@ -14,11 +14,18 @@ function load(path, modules = {}) {
   const source = readFileSync(new URL(path, import.meta.url), 'utf8');
   const script = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText;
   const exports = {};
-  runInNewContext(script, { exports, Number, String, require: id => modules[id] });
+  runInNewContext(script, { exports, Number, String, AbortController, window: globalThis, require: id => modules[id] });
   return exports;
 }
 const zetTramModel = load('../services/zetTramModel.ts');
-const { lookupVehicle, pickVehicle, autofillFields } = load('./adminVehicleLookup.ts', { react: {}, '../services/zetTramModel': zetTramModel });
+// Just enough of React for useVehicleAutofill outside a component: state setters record what they were given.
+const states = [];
+const react = {
+  useState: initial => { const state = { value: initial }; states.push(state); return [initial, value => { state.value = value; }]; },
+  useRef: current => ({ current }),
+  useEffect: () => {}
+};
+const { lookupVehicle, pickVehicle, autofillFields, useVehicleAutofill } = load('./adminVehicleLookup.ts', { react, '../services/zetTramModel': zetTramModel });
 // Objects made inside the VM have another prototype, so compare plain copies.
 const plain = value => JSON.parse(JSON.stringify(value));
 
@@ -128,4 +135,26 @@ test('the live autobusi.org topic still parses and autofills buses 482, 382 and 
   }
   // Plates are checked by format only, so a re-registration on the forum does not fail the test.
   for (const [id, values] of Object.entries(expected)) await checkBus(live, id, values, false);
+});
+
+test('autofill says "not found" only when no tram or bus uses the ID', async () => {
+  const fleet = parseBusFleet(snapshot);
+  const filled = [];
+  states.length = 0;
+  const autofill = useVehicleAutofill(adminApi(fleet), found => pickVehicle(found), fill => filled.push(fill({})))[0];
+  const notFound = states[0];
+  const typed = async id => { autofill(id); await new Promise(resolve => setTimeout(resolve, 450)); };
+
+  await typed('99999');
+  assert.equal(notFound.value, true);
+  assert.equal(filled.length, 0);
+  await typed('482');
+  assert.equal(notFound.value, false, 'bus from the fleet list');
+  assert.equal(filled.at(-1).garageNumber, '482');
+  await typed('10341');
+  assert.equal(notFound.value, false, 'tram from the model ranges');
+  await typed('99999');
+  assert.equal(notFound.value, true);
+  autofill('12a');
+  assert.equal(notFound.value, false, 'an incomplete ID clears the message without looking it up');
 });
