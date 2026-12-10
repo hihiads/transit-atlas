@@ -352,8 +352,20 @@ const auditLabels: Record<string, string> = {
   'restriction.set': 'Slanje dojava ograničeno', 'restriction.clear': 'Ograničenje dojava ukinuto',
   'feedback.resolved': 'Greška označena riješenom', 'feedback.open': 'Prijava greške ponovno otvorena',
   'sessions.revoke': 'Sesija odjavljena', 'sessions.revoke_others': 'Ostale sesije odjavljene',
-  'timetable.refresh': 'Vozni red osvježen', 'realtime.refresh': 'Lokacije osvježene'
+  'timetable.refresh': 'Vozni red osvježen', 'realtime.refresh': 'Lokacije osvježene',
+  'ops.outage': 'Prekid usluge', 'site.auto-closed': 'Stranica automatski zatvorena', 'site.auto-reopened': 'Stranica automatski otvorena'
 };
+
+export function DashboardOutages({ request }: { request: AdminRequest }) {
+  const outages = usePanel<AuditEntry[]>(request, '/dashboard/outages', []);
+  return <AdminSection title="Prekidi usluge" open>
+    <button className={button} disabled={outages.busy} onClick={() => void outages.act()}>{t("Osvježi")}</button>
+    {outages.data.length ? <ul className="divide-y divide-slate-200">{outages.data.map(row => <li key={row._id} className="flex flex-wrap justify-between gap-2 py-2 text-sm">
+      <span>{t(auditLabels[row.action] || row.action)}{row.target && ` · ${row.target}`}</span><small>{formatZagreb(row.at)}</small>
+    </li>)}</ul> : <p className="text-sm text-slate-600">{t("Nema zabilježenih prekida.")}</p>}
+    <Result message={outages.message} />
+  </AdminSection>;
+}
 
 export function DashboardSecurity({ request, onSignedOut }: { request: AdminRequest; onSignedOut: () => void }) {
   const sessions = usePanel<AdminSession[]>(request, '/sessions', []);

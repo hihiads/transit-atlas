@@ -3,7 +3,7 @@ import { FormEvent, useEffect, useState } from 'react';
 import AdminAnnouncement from './AdminAnnouncement';
 import AdminOverview from './AdminOverview';
 import AdminVehiclePhoto from './AdminVehiclePhoto';
-import { AdminSection, DashboardBulletins, DashboardControls, DashboardFeedback, DashboardRareVehicleAdd, DashboardRareVehicles, DashboardReports, DashboardSecurity } from './AdminDashboard';
+import { AdminSection, DashboardBulletins, DashboardControls, DashboardFeedback, DashboardRareVehicleAdd, DashboardOutages, DashboardRareVehicles, DashboardReports, DashboardSecurity } from './AdminDashboard';
 import { TransitStatusList, type TransitStatus } from './TransitHelp';
 
 interface Settings {
@@ -218,6 +218,7 @@ export default function AdminPanel() {
               {timetableMessage && <p className="mt-2 text-sm text-slate-700" role="status">{timetableMessage}</p>}
             </div>
           </section>
+          <DashboardOutages request={request} />
           <DashboardControls request={request} onSave={() => { void request<SystemStatus>('/system/status').then(setSystem).catch(() => {}); }} />
           </>}
           </div>

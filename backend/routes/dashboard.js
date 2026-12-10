@@ -165,6 +165,12 @@ router.patch('/feedback/:id', asyncRoute(async (req, res) => {
   res.sendStatus(204);
 }));
 
+// Prekidi koje je zabilježio nadzor usluga i automatsko zatvaranje/otvaranje stranice
+router.get('/outages', asyncRoute(async (req, res) => {
+  res.json(await (await dashboardCollection('dashboard_audit'))
+    .find({ action: { $in: ['ops.outage', 'site.auto-closed', 'site.auto-reopened'] } }).sort({ _id: -1 }).limit(20).toArray());
+}));
+
 router.get('/audit', asyncRoute(async (req, res) => {
   res.json(await (await dashboardCollection('dashboard_audit')).find({}).sort({ _id: -1 }).limit(100).toArray());
 }));

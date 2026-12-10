@@ -33,7 +33,6 @@ import User from './models/User.js';
 import { auditDashboard, cleanText, dashboardCollection, feedbackCollection, listBulletins, markRareVehicles, readDashboardSettings, saveDashboardSettings } from './services/dashboard.js';
 import { createSiteClosedGate } from './middleware/siteClosed.js';
 import { startOutageWatch } from './services/outageWatch.js';
-import { sendOpsAlert } from './services/email.js';
 import { alertRareVehicleFollowers } from './services/rareVehicleAlerts.js';
 import { historyDates, readVehicleHistory, recordVehicleHistory } from './services/vehicleHistory.js';
 import { readAnnouncement } from './services/siteAnnouncement.js';
@@ -484,7 +483,7 @@ setInterval(() => void loadHzppData(), 24 * 60 * 60 * 1000);
 // Osvježi GTFS podatke svakih 24h
 setInterval(loadGtfsData, 24 * 60 * 60 * 1000);
 
-// Prekid ključnih servisa: javi emailom; kritični prekid voznog reda zatvori stranicu dok se ne vrati
+// Prekid ključnih servisa: zapiši u admin panel (Prekidi usluge); kritični prekid voznog reda zatvori stranicu dok se ne vrati
 if (process.env.MONGODB_URI) {
   void startOutageWatch({
     services: [
@@ -495,7 +494,7 @@ if (process.env.MONGODB_URI) {
     failAfterMs: 10 * 60_000,
     notify: async text => {
       console.error(`[Prekid] ${text}`);
-      await sendOpsAlert('Transitly: prekid usluge', text).catch(error => console.error('[Prekid mail]', error.name));
+      await auditDashboard('ops.outage', text);
     },
     store: {
       readState: async () => {
