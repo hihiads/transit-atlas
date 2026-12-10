@@ -1,6 +1,7 @@
 import { t } from '../services/i18n';
 import { useState, useEffect } from 'react';
 import { Route, Stop, Departure } from '../types';
+import type { RouteDirection } from '../api';
 import DelayBadge from './DelayBadge';
 import { api } from '../api';
 import { useAuth } from '../contexts/AuthContext';
@@ -21,6 +22,10 @@ export default function SchedulePanel({ cityId, initialStopId, onClose, onRequir
   const [routes, setRoutes] = useState<Route[]>([]);
   const [stops, setStops] = useState<Stop[]>([]);
   const [selectedRoute, setSelectedRoute] = useState<string>('');
+  const [directions, setDirections] = useState<RouteDirection[] | null>(null);
+  const [direction, setDirection] = useState(0);
+  // Line chosen in the Lines tab: the stop's departures then show only that line
+  const [lineFilter, setLineFilter] = useState('');
   const [selectedStop, setSelectedStop] = useState(initialStopId || '');
   const [departures, setDepartures] = useState<Departure[]>([]);
   const [departuresLoading, setDeparturesLoading] = useState(false);
@@ -52,6 +57,24 @@ export default function SchedulePanel({ cityId, initialStopId, onClose, onRequir
       setLoading(false);
     });
   }, [cityId]);
+
+  useEffect(() => {
+    setDirections(null);
+    setDirection(0);
+    if (!selectedRoute) return;
+    const controller = new AbortController();
+    api.getRouteStops(cityId, selectedRoute, controller.signal)
+      .then(response => setDirections(response.directions))
+      .catch(() => { if (!controller.signal.aborted) setDirections([]); });
+    return () => controller.abort();
+  }, [selectedRoute, cityId]);
+
+  function openRouteStop(stopId: string) {
+    setLineFilter(routes.find(route => route.id === selectedRoute)?.shortName ?? '');
+    setSelectedStop(stopId);
+    setSearchQuery('');
+    setActiveTab('stop');
+  }
 
   useEffect(() => {
     if (!selectedStop) return;
@@ -185,6 +208,10 @@ export default function SchedulePanel({ cityId, initialStopId, onClose, onRequir
     (stop.code != null && String(stop.code).toLowerCase().includes(searchQuery.toLowerCase()))
   );
 
+  const shownDepartures = lineFilter ? departures.filter(departure => departure.route === lineFilter) : departures;
+  const chosenRoute = routes.find(route => route.id === selectedRoute);
+  const shownDirection = directions?.[direction];
+
   if (loading) {
     return (
       <div className="fixed inset-0 z-[1500] flex items-center justify-center bg-white"><TransitLoadingAnimation mode="bus" label={t("Učitavam linije i stanice…")} /></div>
@@ -245,16 +272,20 @@ export default function SchedulePanel({ cityId, initialStopId, onClose, onRequir
                 ? ` — ${stops.find(stop => stop.id === selectedStop)?.name}`
                 : ''}
             </h3>
+            {lineFilter && <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
+              <span className="rounded-full bg-blue-100 px-3 py-1 font-semibold text-blue-900">{t("Samo linija {0}", lineFilter)}</span>
+              <button onClick={() => setLineFilter('')} className="min-h-11 px-2 text-primary underline">{t("Prikaži sve linije")}</button>
+            </div>}
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><span className="text-xs text-gray-500">{departureMessage || (!user ? t("Prijavite se za praćenje polazaka i podsjetnike.") : '')}</span><button onClick={enableNotifications} className="text-sm text-primary underline">{user ? (isNativeApp() ? t("Uključi podsjetnike") : t("Uključi obavijesti")) : t("Prijavi se za obavijesti")}</button></div>
             {departuresLoading ? (
               <TransitLoadingAnimation mode="tram" label={t("Učitavam polaske sa stanice…")} compact />
             ) : departuresError ? (
               <div className="text-center text-red-600 py-4">{t("Nije moguće učitati polaske. Pokušajte ponovno.")}</div>
-            ) : departures.length === 0 ? (
-              <div className="text-center text-gray-500 py-4">{t("Nema dostupnih polazaka za ovu stanicu.")}</div>
+            ) : shownDepartures.length === 0 ? (
+              <div className="text-center text-gray-500 py-4">{lineFilter ? t("Nema dostupnih polazaka ove linije za ovu stanicu.") : t("Nema dostupnih polazaka za ovu stanicu.")}</div>
             ) : (
               <div className="space-y-2">
-                {departures.slice(0, 20).map((dep, idx) => (
+                {shownDepartures.slice(0, 20).map((dep, idx) => (
                   <div key={`${dep.tripId}-${idx}`} className="flex items-center justify-between p-3 bg-white rounded-lg">
                     <div className="flex min-w-0 items-center gap-3">
                       <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full font-bold text-white ${dep.type === 'tram' ? 'bg-red-600' : 'bg-blue-600'}`}>
@@ -282,6 +313,36 @@ export default function SchedulePanel({ cityId, initialStopId, onClose, onRequir
                 ))}
               </div>
             )}
+          </div>
+        )}
+
+        {activeTab === 'route' && chosenRoute && (
+          <div className="mb-6 rounded-lg bg-gray-50 p-4">
+            <div className="mb-3 flex items-center gap-3">
+              <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full font-bold text-white ${chosenRoute.type === 'bus' ? 'bg-blue-600' : 'bg-red-600'}`}>{chosenRoute.shortName}</div>
+              <h3 className="min-w-0 flex-1 font-semibold">{chosenRoute.longName}</h3>
+              <button onClick={() => setSelectedRoute('')} className="min-h-11 px-2 text-sm text-primary underline">{t("Zatvori")}</button>
+            </div>
+            {!directions ? (
+              <TransitLoadingAnimation mode={chosenRoute.type === 'bus' ? 'bus' : 'tram'} label={t("Učitavam stanice linije…")} compact />
+            ) : !shownDirection ? (
+              <div className="py-4 text-center text-gray-500">{t("Vozni red ove linije trenutačno nije dostupan.")}</div>
+            ) : <>
+              {directions.length > 1 && <div className="mb-3 grid grid-cols-2 gap-2" role="group" aria-label={t("Smjer")}>
+                {directions.map((item, index) => <button key={index} aria-pressed={index === direction} onClick={() => setDirection(index)}
+                  className={`min-h-11 rounded-lg border px-3 py-2 text-sm font-semibold ${index === direction ? 'border-primary bg-blue-50 text-primary' : 'border-gray-200 bg-white text-gray-700'}`}>
+                  {t("Prema {0}", item.headsign || item.stops[item.stops.length - 1]?.name || '')}
+                </button>)}
+              </div>}
+              <p className="mb-2 text-xs text-gray-500">{t("Odaberite stanicu za polaske ove linije.")}</p>
+              <ol className="space-y-1">
+                {shownDirection.stops.map((stop, index) => <li key={`${stop.id}-${index}`}>
+                  <button onClick={() => openRouteStop(stop.id)} className="flex min-h-11 w-full items-center gap-3 rounded-lg bg-white px-3 py-2 text-left text-sm hover:bg-blue-50">
+                    <span className="w-6 shrink-0 text-right text-xs text-gray-400">{index + 1}</span>{stop.name}
+                  </button>
+                </li>)}
+              </ol>
+            </>}
           </div>
         )}
 
@@ -340,7 +401,7 @@ export default function SchedulePanel({ cityId, initialStopId, onClose, onRequir
                 <h3 className="mb-2 text-sm font-semibold text-amber-900">{t("Omiljene stanice")}</h3>
                 <div className="flex flex-wrap gap-2">
                   {stops.filter(stop => favoriteStops.includes(stop.id)).map(stop => (
-                    <button key={stop.id} onClick={() => setSelectedStop(stop.id)} className="rounded-full bg-white px-3 py-1.5 text-sm text-slate-800 shadow-sm hover:bg-amber-100">
+                    <button key={stop.id} onClick={() => { setLineFilter(''); setSelectedStop(stop.id); }} className="rounded-full bg-white px-3 py-1.5 text-sm text-slate-800 shadow-sm hover:bg-amber-100">
                       {stop.name}
                     </button>
                   ))}
@@ -356,7 +417,7 @@ export default function SchedulePanel({ cityId, initialStopId, onClose, onRequir
                       ? 'border-primary bg-blue-50'
                       : 'border-gray-200 hover:border-gray-300'
                   }`}>
-                  <button onClick={() => setSelectedStop(stop.id)} className="min-w-0 flex-1 p-2 text-left">
+                  <button onClick={() => { setLineFilter(''); setSelectedStop(stop.id); }} className="min-w-0 flex-1 p-2 text-left">
                     <div className="font-medium">{stop.name}</div>
                     {stop.code && <div className="text-sm text-gray-600">{t("Kod:") + " "}{stop.code}</div>}
                     {stop.wheelchairAccessible && <div className="mt-1 text-xs text-green-700">{t("♿ Pristupačno")}</div>}

@@ -16,8 +16,9 @@ import { parse as parseStream } from 'csv-parse';
 import authRoutes from './routes/auth.js';
 import adminRoutes from './routes/admin.js';
 import { publicVehiclePhotos } from './routes/vehiclePhotos.js';
-import { zetVehicleId } from './services/zetFleet.js';
+import { zetVehicleId, zetVehicleType } from './services/zetFleet.js';
 import { cachedServedStopIds } from './services/servedStops.js';
+import { routeDirections } from './services/routeStops.js';
 import { sendStaticJson } from './services/staticJson.js';
 import { simplifyShape } from './services/simplifyShape.js';
 import { staticOptions } from './services/staticAssets.js';
@@ -644,17 +645,18 @@ async function fetchRealtimeVehiclesFromZet() {
         }
 
         const fleetId = zetVehicleId(entity.id || '', vehicle.vehicle);
+        const type = zetVehicleType(fleetId, routeType);
         vehicles.push({
           id: vehicleId,
           zetId: fleetId,
-          type: routeType === 0 ? 'tram' : routeType === 3 ? 'bus' : 'unknown',
+          type,
           line: route?.route_short_name || vehicle.trip?.routeId || 'N/A',
           direction: trip?.trip_headsign || route?.route_long_name || 'Nepoznato',
           lat: pos.latitude,
           lon: pos.longitude,
           lastUpdate,
           garageNumber: vehicle.vehicle?.label || null,
-          registrationNumber: routeType === 3 ? vehicle.vehicle?.licensePlate || null : null,
+          registrationNumber: type === 'bus' ? vehicle.vehicle?.licensePlate || null : null,
           currentStopSequence: Object.hasOwn(vehicle, 'currentStopSequence') ? vehicle.currentStopSequence : null,
           currentStatus: Object.hasOwn(vehicle, 'currentStatus') ? vehicle.currentStatus : null,
           currentStopId: vehicle.stopId || null,
@@ -1055,6 +1057,27 @@ function tripStopsFor(data, tripId) {
   }
   return stops.sort((a, b) => a.sequence - b.sequence);
 }
+
+// Vozni red linije: stanice po smjeru (najduža vožnja smjera u idućim danima)
+const routeStopsCache = new WeakMap();
+app.get('/api/:cityId/route/:routeId/stops', (req, res) => {
+  const { cityId, routeId } = req.params;
+  if (!['zagreb', 'hzpp', 'beograd'].includes(cityId)) return res.status(404).json({ error: 'Mreža nije pronađena' });
+  const data = cityId === 'hzpp' ? hzppData : cityId === 'beograd' ? beogradData : gtfsData;
+  if (!data.trips.length) return res.json({ directions: [], status: 'unavailable' });
+  const today = zagrebDateParts(new Date());
+  const key = `${today.year}-${today.month}-${today.day}:${routeId}`;
+  let cache = routeStopsCache.get(data.trips);
+  if (!cache) routeStopsCache.set(data.trips, cache = new Map());
+  if (!cache.has(key)) {
+    cache.set(key, routeDirections(data, String(routeId), today).map(({ headsign, tripId }) => ({
+      headsign,
+      stops: tripStopsFor(data, tripId).map(entry => ({ id: entry.id, name: data.stopsById.get(entry.id)?.stop_name ?? '' }))
+    })));
+  }
+  const directions = cache.get(key);
+  res.json({ directions, status: directions.length ? 'loaded' : 'unavailable' });
+});
 
 app.get('/api/vehicle/:vehicleId/registration', asyncRoute(async (req, res) => {
   res.set('Cache-Control', 'no-store');

@@ -2,6 +2,12 @@ import { Stop, City, VehicleResponse, VehicleProfile, VehicleHistoryDay, StopsRe
 import { API_ROOT } from './services/platform';
 import { t } from './services/i18n';
 
+/** One direction of a line: where it goes and its stops in order. */
+export interface RouteDirection {
+  headsign: string;
+  stops: { id: string; name: string }[];
+}
+
 export interface AuthStatus {
   loginEnabled: boolean;
   registrationEnabled: boolean;
@@ -60,6 +66,12 @@ export const api = {
 
   async getTripStops(cityId: string, tripId: string, signal?: AbortSignal): Promise<{ stops: Stop[] }> {
     const res = await fetch(`${API_ROOT}/${cityId}/trip/${encodeURIComponent(tripId)}/stops`, { signal });
+    if (!res.ok) throw new Error(t("Nije moguće učitati stanice"));
+    return res.json();
+  },
+
+  async getRouteStops(cityId: string, routeId: string, signal?: AbortSignal): Promise<{ directions: RouteDirection[] }> {
+    const res = await fetch(`${API_ROOT}/${cityId}/route/${encodeURIComponent(routeId)}/stops`, { signal });
     if (!res.ok) throw new Error(t("Nije moguće učitati stanice"));
     return res.json();
   },
