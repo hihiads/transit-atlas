@@ -27,7 +27,7 @@ import { parseServiceAlerts } from './services/serviceAlerts.js';
 import { tripDelaySeconds } from './services/tripDelay.js';
 import { resolveServiceDay, tripStopEtas } from './services/tripEta.js';
 import { MAX_WATCHES_PER_DEVICE, checkArrivalWatches, watchExpiry, validEndpoint, validWatchRequest, vapidPublicKey, watchCollection } from './services/arrivalAlerts.js';
-import { getBusFleetEntry } from './services/busRegistrations.js';
+import { getBusFleetEntry, setBusFleetStore } from './services/busRegistrations.js';
 import { migrateStoredTramIds } from './services/zetTramIds.js';
 import { readVehicleNotices, recordVehicleReport, validateVehicleReport } from './services/vehicleReports.js';
 import User from './models/User.js';
@@ -483,6 +483,15 @@ setInterval(() => void loadHzppData(), 24 * 60 * 60 * 1000);
 
 // Osvježi GTFS podatke svakih 24h
 setInterval(loadGtfsData, 24 * 60 * 60 * 1000);
+
+// Popis autobusa (registracija, garaža, model) čuva se u bazi, pa restart ili blokiran forum ne brišu podatke
+if (process.env.MONGODB_URI) {
+  const fleetRecord = () => dashboardCollection('bus_fleet');
+  setBusFleetStore({
+    load: async () => (await fleetRecord()).findOne({ _id: 'fleet' }),
+    save: async record => (await fleetRecord()).replaceOne({ _id: 'fleet' }, { _id: 'fleet', ...record }, { upsert: true })
+  });
+}
 
 // Prekid ključnih servisa: zapiši u admin panel (Prekidi usluge); kritični prekid voznog reda zatvori stranicu dok se ne vrati
 if (process.env.MONGODB_URI) {

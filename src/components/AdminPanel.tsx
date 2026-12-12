@@ -3,7 +3,7 @@ import { FormEvent, useEffect, useState } from 'react';
 import AdminAnnouncement from './AdminAnnouncement';
 import AdminOverview from './AdminOverview';
 import AdminVehiclePhoto from './AdminVehiclePhoto';
-import { AdminSection, DashboardBulletins, DashboardControls, DashboardFeedback, DashboardRareVehicleAdd, DashboardOutages, DashboardRareVehicles, DashboardReports, DashboardSecurity } from './AdminDashboard';
+import { AdminSection, DashboardBulletins, DashboardBusFleet, DashboardControls, DashboardFeedback, DashboardRareVehicleAdd, DashboardOutages, DashboardRareVehicles, DashboardReports, DashboardSecurity } from './AdminDashboard';
 import { TransitStatusList, type TransitStatus } from './TransitHelp';
 
 interface Settings {
@@ -199,6 +199,7 @@ export default function AdminPanel() {
             <DashboardBulletins request={request} />
             <DashboardRareVehicles request={request} />
             <AdminVehiclePhoto request={request} admin />
+            <DashboardBusFleet request={request} />
             <AdminSection title="Postojeća naslovna najava"><AdminAnnouncement request={request} /></AdminSection>
           </>}
           {tab === 'reports' && <><DashboardReports request={request} /><DashboardFeedback request={request} /></>}

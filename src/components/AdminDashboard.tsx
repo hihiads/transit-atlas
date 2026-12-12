@@ -356,6 +356,26 @@ const auditLabels: Record<string, string> = {
   'ops.outage': 'Prekid usluge', 'site.auto-closed': 'Stranica automatski zatvorena', 'site.auto-reopened': 'Stranica automatski otvorena'
 };
 
+/** Bus registrations, depots and models come from the autobusi.org fleet topic; a saved copy refreshes them. */
+export function DashboardBusFleet({ request }: { request: AdminRequest }) {
+  const status = usePanel<{ count: number; savedAt: string | null }>(request, '/dashboard/bus-fleet', { count: 0, savedAt: null });
+  return <AdminSection title="Popis autobusa (registracije)">
+    <p className="text-sm">{status.data.count ? t("Spremljeno autobusa: {0} · {1}", status.data.count, status.data.savedAt ? formatZagreb(status.data.savedAt) : '') : t("Popis autobusa još nije spremljen.")}</p>
+    <p className="text-xs text-slate-600">{t("Otvorite temu s popisom ZET-ovih autobusa na autobusi.org u svom pregledniku, spremite stranicu (Ctrl+S, HTML) i učitajte je ovdje.")}</p>
+    <a className="text-sm text-blue-700 underline" href="https://autobusi.org/forum/index.php?topic=3819.0" target="_blank" rel="noopener noreferrer">{t("Otvori temu na autobusi.org")}</a>
+    <label className="block text-sm">{t("Spremljena stranica (.html)")}
+      <input className={input} type="file" accept=".html,.htm,text/html" disabled={status.busy} onChange={event => {
+        const file = event.target.files?.[0];
+        event.target.value = '';
+        if (file) void status.act(async () => request('/dashboard/bus-fleet', {
+          method: 'POST', headers: { 'Content-Type': 'text/html' }, body: await file.text()
+        }));
+      }} />
+    </label>
+    <Result message={status.message} />
+  </AdminSection>;
+}
+
 export function DashboardOutages({ request }: { request: AdminRequest }) {
   const outages = usePanel<AuditEntry[]>(request, '/dashboard/outages', []);
   return <AdminSection title="Prekidi usluge" open>

@@ -6,6 +6,7 @@ import User from '../models/User.js';
 import { addBulletin, auditDashboard, cleanText, dashboardCollection, feedbackCollection, listBulletins, listRareVehicles,
   parseBulletin, readDashboardSettings, saveDashboardSettings } from '../services/dashboard.js';
 import { sendOpsAlert } from '../services/email.js';
+import { busFleetStatus, importBusFleet } from '../services/busRegistrations.js';
 import { moderateVehicleNotice, readVehicleNotices } from '../services/vehicleReports.js';
 import { isZetTramId, zetTramIdFor } from '../services/zetTramIds.js';
 
@@ -163,6 +164,15 @@ router.patch('/feedback/:id', asyncRoute(async (req, res) => {
   if (!updated.matchedCount) return res.sendStatus(404);
   await auditDashboard(`feedback.${state}`);
   res.sendStatus(204);
+}));
+
+// Popis autobusa s autobusi.org: stanje i uvoz stranice teme koju je admin spremio u svom pregledniku
+router.get('/bus-fleet', asyncRoute(async (req, res) => res.json(await busFleetStatus())));
+router.post('/bus-fleet', express.text({ type: ['text/html', 'text/plain'], limit: '2mb' }), asyncRoute(async (req, res) => {
+  const count = await importBusFleet(req.body);
+  if (!count) return res.status(422).json({ error: 'U datoteci nije pronađen popis autobusa. Spremite cijelu stranicu teme s autobusi.org.' });
+  await auditDashboard('fleet.import', String(count));
+  res.json(await busFleetStatus());
 }));
 
 // Prekidi koje je zabilježio nadzor usluga i automatsko zatvaranje/otvaranje stranice

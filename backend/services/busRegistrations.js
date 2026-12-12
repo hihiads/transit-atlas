@@ -72,29 +72,77 @@ let fleet = new Map();
 let freshAt = 0;
 let retryAt = 0;
 let pending;
+let store = null;
+let stored;
+let fetchPage = fetchFeed;
+
+/** Where the last good fleet list is kept between restarts: `{ load(), save(record) }`, e.g. a MongoDB collection. */
+export function setBusFleetStore(next, fetchForumPage = fetchFeed) {
+  store = next;
+  stored = undefined;
+  fetchPage = fetchForumPage;
+}
+
+function useFleet(next, at = Date.now()) {
+  fleet = next;
+  freshAt = at;
+  retryAt = at + 6 * hour;
+}
+
+async function saveFleet(next, origin) {
+  useFleet(next);
+  await store?.save({ entries: [...next], savedAt: new Date(freshAt), origin })
+    .catch(error => console.error('[Bus fleet] save', error.name));
+}
+
+/** The saved list, read once after start so a restart or a blocked forum does not empty the vehicle cards. */
+function loadStored() {
+  stored ??= (async () => {
+    try {
+      const record = await store?.load();
+      if (record?.entries?.length && !fleet.size) useFleet(new Map(record.entries), new Date(record.savedAt).getTime());
+    } catch (error) {
+      console.error('[Bus fleet] load', error.name);
+    }
+  })();
+  return stored;
+}
+
+/** Fleet list from a copy of the forum topic an admin saved in their browser; returns how many buses it holds. */
+export async function importBusFleet(html) {
+  const next = parseBusFleet(String(html ?? ''));
+  if (!next?.size) return 0;
+  await saveFleet(next, 'import');
+  return next.size;
+}
+
+export async function busFleetStatus() {
+  await loadStored();
+  return { count: fleet.size, savedAt: freshAt ? new Date(freshAt).toISOString() : null };
+}
 
 export async function getBusFleetEntry(garage) {
+  await loadStored();
   if (Date.now() >= retryAt && !pending) {
     pending = (async () => {
       try {
-        const response = await fetchFeed(source, {
+        const response = await fetchPage(source, {
           allowedOrigin: source.origin, maxBytes: 512 * 1024, timeout: 3500,
           headers: { 'User-Agent': 'Transitly/1.0 (+https://transitly.eu)', Accept: 'text/html' }
         });
-        if (!response.ok || !response.headers.get('content-type')?.includes('text/html')) throw new Error('Invalid forum response');
+        if (!response.ok || !response.headers.get('content-type')?.includes('text/html')) throw new Error(`HTTP ${response.status}`);
         const next = parseBusFleet(await response.text());
-        if (!next?.size) throw new Error('Invalid forum fleet list');
-        fleet = next;
-        freshAt = Date.now();
-        retryAt = freshAt + 6 * hour;
-      } catch {
-        retryAt = Date.now() + hour / 2;
+        if (!next?.size) throw new Error('no fleet list in the page');
+        await saveFleet(next, 'forum');
+      } catch (error) {
+        // The forum is asked at most every 6 hours, also while it refuses us; the saved list is used meanwhile.
+        console.error('[Bus fleet] autobusi.org', error.message);
+        retryAt = Date.now() + 6 * hour;
       } finally {
         pending = undefined;
       }
     })();
   }
-  if (Date.now() - freshAt >= 48 * hour) await pending;
-  if (Date.now() - freshAt >= 48 * hour) return null;
+  if (!fleet.size) await pending;
   return fleet.get(garage) ?? null;
 }
